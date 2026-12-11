@@ -16,14 +16,16 @@ use std::collections::BTreeMap;
 pub type ExportBase = BTreeMap<String, String>;
 
 /// Front matter keys the app writes and may rewrite.
-pub const OWNED_KEYS: [&str; 7] = [
+pub const OWNED_KEYS: [&str; 9] = [
     "title",
     "date",
     "duration",
     "language",
     "speakers",
+    "sources",
     "status",
     "mynota_id",
+    "mynota_format",
 ];
 
 /// Zone name of a marked block.

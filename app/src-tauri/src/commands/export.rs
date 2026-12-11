@@ -15,7 +15,8 @@ use tauri::{AppHandle, Manager};
 use crate::auto_export;
 use crate::domain::{ExternalSummary, Meeting, MeetingId, Summary};
 use crate::error::AppError;
-use crate::export_link::{self, LinkState};
+use crate::export_link::LinkState;
+use crate::md_format;
 use crate::paths;
 use crate::state::AppState;
 use crate::store::MeetingStore;
@@ -124,6 +125,8 @@ pub struct ExportLinkDto {
     /// Zones of the linked file edited elsewhere (`block:summary`,
     /// `key:status`...) that the app leaves alone.
     pub modified: Vec<String>,
+    /// The file is in the old format (before ADR 0025) and is left as it is.
+    pub legacy: bool,
 }
 
 /// The configured export folder, or a readable error when exporting is off.
@@ -362,16 +365,13 @@ pub fn render_contract(
     Ok((meeting, markdown))
 }
 
-/// Renders `meeting` and `summaries` as the fork's export contract
-/// (PRD R5): a YAML front matter, then one `[hh:mm:ss] Speaker: text` line
-/// per segment in chronological order, then any summaries. Transcript and
-/// summaries and notes sit between `mynota` markers so a re-export can rewrite them
-/// without touching text the user added around them (ADR 0022).
+/// Renders `meeting` as the Markdown file of format 2 (ADR 0025,
+/// `docs/markdown-format.md`): a front matter, then one marked block per
+/// section, so a re-export can rewrite each without touching text the user or
+/// the knowledge base added around it.
 ///
 /// The front matter only carries what the app really knows. `language` is
-/// written only when the user chose one for the meeting; `source` is left out
-/// on purpose, since the record does not store it and guessing would hand
-/// wrong metadata to the tooling that reads this file.
+/// written only when the user chose one for the meeting.
 fn render_markdown(
     meeting: &Meeting,
     summaries: &[Summary],
@@ -391,12 +391,19 @@ fn render_markdown(
     });
 
     let mut speakers: Vec<String> = Vec::new();
+    let mut transcript: Vec<md_format::Line> = Vec::new();
     for segment in &segments {
-        if let Some(name) = speaker_display_name(&segment.speaker, &meeting.speaker_names) {
-            if !speakers.contains(&name) {
-                speakers.push(name);
+        let speaker = speaker_display_name(&segment.speaker, &meeting.speaker_names);
+        if let Some(name) = &speaker {
+            if !speakers.contains(name) {
+                speakers.push(name.clone());
             }
         }
+        transcript.push(md_format::Line {
+            start_sec: segment.start_sec.max(0.0) as u32,
+            speaker,
+            text: segment.text.clone(),
+        });
     }
 
     let duration_sec = if meeting.duration_sec > 0.0 {
@@ -407,83 +414,47 @@ fn render_markdown(
             .as_ref()
             .map_or(0.0, |transcript| transcript.duration().as_secs_f32())
     };
+    let has_audio = meeting.transcript.is_some();
 
-    let mut out = String::from("---\n");
-    out.push_str(&format!("title: {}\n", yaml_scalar(&meeting.title)));
-    out.push_str(&format!("date: {}\n", local_timestamp(meeting.created_at)));
-    out.push_str(&format!("duration: {}\n", clock(duration_sec)));
-    if let Some(language) = &meeting.audio_language {
-        out.push_str(&format!("language: {language}\n"));
-    }
-    if !speakers.is_empty() {
-        let list: Vec<String> = speakers.iter().map(|name| yaml_scalar(name)).collect();
-        out.push_str(&format!("speakers: [{}]\n", list.join(", ")));
-    }
-    // An archived meeting says so; its file stays in the vault.
-    out.push_str(if meeting.archived {
-        "status: archived\n"
-    } else if summaries.is_empty() && external.is_empty() {
-        "status: to-summarize\n"
-    } else {
-        "status: summarized\n"
-    });
-    out.push_str(&format!("{}: {}\n", export_link::ID_KEY, meeting.id));
-    out.push_str("---\n\n");
-
-    let mut transcript = String::new();
-    for segment in &segments {
-        let text = segment
-            .text
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        match speaker_display_name(&segment.speaker, &meeting.speaker_names) {
-            Some(name) => {
-                transcript.push_str(&format!("[{}] {name}: {text}\n", clock(segment.start_sec)))
-            }
-            None => transcript.push_str(&format!("[{}] {text}\n", clock(segment.start_sec))),
-        }
-    }
-    out.push_str(&export_link::block("transcript", &transcript));
-
-    // Pasted summaries follow the generated ones, under the label the user gave.
-    let sections: Vec<String> = summaries
-        .iter()
-        .map(|summary| (summary.template.as_str(), summary.markdown.as_str()))
-        .chain(
-            external
-                .iter()
-                .map(|e| (e.label.as_str(), e.markdown.as_str())),
-        )
-        .map(|(name, markdown)| format!("## Summary: {name}\n\n{}\n", markdown.trim_end()))
-        .collect();
-    out.push('\n');
-    out.push_str(&export_link::block("summary", &sections.join("\n")));
-
-    // The user's own notes come last and are never touched by a summary run.
-    out.push('\n');
-    out.push_str(&export_link::block(
-        "notes",
-        &if notes.trim().is_empty() {
-            String::new()
+    md_format::render(&md_format::DocInput {
+        id: meeting.id.to_string(),
+        title: meeting.title.clone(),
+        date: local_timestamp(meeting.created_at),
+        duration: (has_audio || duration_sec > 0.0).then(|| clock(duration_sec)),
+        language: meeting.audio_language.clone(),
+        speakers,
+        sources: if has_audio {
+            vec!["audio".to_string()]
         } else {
-            format!("## My notes\n\n{}\n", notes.trim_end())
+            Vec::new()
         },
-    ));
-
-    out
+        // An archived meeting says so; its file stays in the vault.
+        status: if meeting.archived {
+            "archived"
+        } else if summaries.is_empty() && external.is_empty() {
+            "to-summarize"
+        } else {
+            "summarized"
+        }
+        .to_string(),
+        summaries: summaries
+            .iter()
+            .map(|s| (s.template.clone(), s.markdown.clone()))
+            .collect(),
+        pasted: external
+            .iter()
+            .map(|e| md_format::Pasted {
+                id: e.id,
+                label: e.label.clone(),
+                markdown: e.markdown.clone(),
+            })
+            .collect(),
+        notes: notes.to_string(),
+        transcript,
+    })
 }
 
-/// `hh:mm:ss` for a number of seconds (fractions dropped, negatives as 0).
-pub(crate) fn clock(seconds: f32) -> String {
-    let total = seconds.max(0.0) as u64;
-    format!(
-        "{:02}:{:02}:{:02}",
-        total / 3600,
-        (total % 3600) / 60,
-        total % 60
-    )
-}
+pub(crate) use crate::md_format::clock;
 
 /// `at` expressed in the machine's local time zone, or UTC when the
 /// platform cannot tell (the `time` crate refuses in some multi-threaded
@@ -511,29 +482,6 @@ fn local_timestamp(at: time::OffsetDateTime) -> String {
     )
 }
 
-/// A YAML scalar for `value`: plain when that is unambiguous, otherwise a
-/// double-quoted string (JSON escaping is valid YAML).
-fn yaml_scalar(value: &str) -> String {
-    let lower = value.to_ascii_lowercase();
-    let plain = !value.is_empty()
-        && value == value.trim()
-        && !value
-            .chars()
-            .any(|c| c.is_control() || ":#[]{},&*!|>'\"%@`\\".contains(c))
-        && !value.starts_with(['-', '?'])
-        && !matches!(
-            lower.as_str(),
-            "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "~"
-        )
-        && value.parse::<f64>().is_err();
-    if plain {
-        value.to_string()
-    } else {
-        serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
-    }
-}
-
-/// Renders `meeting` and `summaries` as plain text.
 fn render_text(meeting: &Meeting, summaries: &[Summary]) -> String {
     let mut out = format!("{}\n\nTranscript:\n", meeting.title);
 
