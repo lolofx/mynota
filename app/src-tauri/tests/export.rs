@@ -132,7 +132,7 @@ fn a_mixed_speaker_transcript_exports_with_prefixes_and_merges_consecutive_same_
          [00:00:03] Others 2: I agree too.\n"
     );
     assert!(
-        markdown.contains("\nspeakers: [Me, Others, Others 2]\n"),
+        markdown.contains("\nspeakers:\n  - Me\n  - Others\n  - Others 2\n"),
         "{markdown}"
     );
 
@@ -199,7 +199,10 @@ fn a_named_speaker_renders_its_display_name_in_markdown_and_text_export() {
     // Assert
     let markdown = fs::read_to_string(&md_dest).expect("read markdown");
     assert!(markdown.contains("] Jean-Éric: I'll own the migration.\n"));
-    assert!(markdown.contains("\nspeakers: [Jean-Éric]\n"), "{markdown}");
+    assert!(
+        markdown.contains("\nspeakers:\n  - Jean-Éric\n"),
+        "{markdown}"
+    );
     assert!(!markdown.contains("Others 1"));
 
     let text = fs::read_to_string(&txt_dest).expect("read text");
@@ -250,7 +253,7 @@ fn two_distinct_labels_sharing_a_display_name_export_as_separate_blocks() {
         body(&markdown),
         "[00:00:00] Sam: First voice.\n[00:00:01] Sam: Second voice.\n"
     );
-    assert!(markdown.contains("\nspeakers: [Sam]\n"), "{markdown}");
+    assert!(markdown.contains("\nspeakers:\n  - Sam\n"), "{markdown}");
 }
 
 #[test]
@@ -344,19 +347,19 @@ fn the_front_matter_is_well_formed_and_quotes_what_yaml_would_misread() {
 }
 
 /// The transcript lines of an exported file: what sits between its
-/// `transcript` markers.
+/// `transcript:audio` markers, after the block title.
 fn body(markdown: &str) -> &str {
     let (_, after) = markdown
-        .split_once("<!-- mynota:begin transcript -->\n")
+        .split_once("<!-- mynota:begin transcript:audio -->\n## Transcript (audio)\n\n")
         .expect("transcript begin marker");
     after
-        .split_once("<!-- mynota:end transcript -->")
+        .split_once("<!-- mynota:end transcript:audio -->")
         .map(|(lines, _)| lines)
         .expect("transcript end marker")
 }
 
 #[test]
-fn the_export_carries_the_meeting_id_and_both_marker_pairs() {
+fn the_export_carries_the_meeting_id_and_its_marker_pairs() {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = store_at(dir.path());
     let meeting = store.create("Marked").expect("create");
@@ -381,19 +384,20 @@ fn the_export_carries_the_meeting_id_and_both_marker_pairs() {
         markdown.contains(&format!("\nmynota_id: {}\n", meeting.id)),
         "{markdown}"
     );
-    for name in ["transcript", "summary"] {
+    for name in ["summary:meeting-notes", "transcript:audio"] {
         assert!(markdown.contains(&format!("<!-- mynota:begin {name} -->\n")));
         assert!(markdown.contains(&format!("<!-- mynota:end {name} -->\n")));
     }
-    // The transcript comes first, as ADR 0019 promised.
+    // The summary comes first and the transcript last (ADR 0025).
     assert!(
-        markdown.find("begin transcript") < markdown.find("begin summary"),
+        markdown.find("begin summary:meeting-notes") < markdown.find("begin transcript:audio"),
         "{markdown}"
     );
+    assert!(markdown.contains("\nmynota_format: 2\n"), "{markdown}");
 }
 
 #[test]
-fn the_notes_are_exported_last_in_their_own_block() {
+fn the_notes_are_exported_after_the_summaries_in_their_own_block() {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = store_at(dir.path());
     let meeting = store.create("With notes").expect("create");
@@ -419,12 +423,12 @@ fn the_notes_are_exported_last_in_their_own_block() {
     let markdown = fs::read_to_string(&dest).expect("read markdown");
     assert!(
         markdown.contains(
-            "<!-- mynota:begin notes -->\n## My notes\n\n[00:00:01] check this\n<!-- mynota:end notes -->"
+            "<!-- mynota:begin notes -->\n## Notes\n\n[00:00:01] check this\n<!-- mynota:end notes -->"
         ),
         "{markdown}"
     );
     assert!(
-        markdown.find("begin summary") < markdown.find("begin notes"),
+        markdown.find("begin summary:key-points") < markdown.find("begin notes"),
         "{markdown}"
     );
 }
@@ -460,7 +464,7 @@ fn a_pasted_summary_is_exported_under_its_label_after_the_generated_ones() {
 
     let markdown = fs::read_to_string(&dest).expect("read markdown");
     assert!(
-        markdown.contains("## Summary: Claude Haiku\n\n- point one\n"),
+        markdown.contains("<!-- mynota:begin pasted:1 -->\n## Claude Haiku\n\n- point one\n"),
         "{markdown}"
     );
     assert!(markdown.contains("\nstatus: summarized\n"), "{markdown}");

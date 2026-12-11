@@ -185,6 +185,10 @@ pub struct ExportHealth {
     /// Zones edited elsewhere (`block:summary`, `key:status`...) that the
     /// app leaves alone.
     pub modified: Vec<String>,
+    /// The file is in format 1 and is left as it is (ADR 0025): text outside
+    /// the markers, or a block edited elsewhere, so it cannot be moved to
+    /// format 2 without losing something.
+    pub legacy: bool,
 }
 
 /// Compares the linked file with what the app would write now, without
@@ -205,12 +209,14 @@ pub fn export_health(
         return Ok(ExportHealth {
             unmarked: true,
             modified: Vec::new(),
+            legacy: false,
         });
     }
     let merged = export_link::merge(&text, &markdown, &meeting.export_base)?;
     Ok(ExportHealth {
         unmarked: false,
         modified: merged.modified,
+        legacy: merged.legacy,
     })
 }
 
@@ -528,8 +534,8 @@ mod tests {
         let file = export_to_folder(&store, meeting.id, &out).expect("first");
         assert!(!store.get(meeting.id).expect("get").export_base.is_empty());
         let edited = fs::read_to_string(&file).expect("read").replace(
-            "<!-- mynota:begin summary -->\n",
-            "<!-- mynota:begin summary -->\nRésumé de la KB\n",
+            "<!-- mynota:begin summary:meeting-notes -->\n",
+            "<!-- mynota:begin summary:meeting-notes -->\nRésumé de la KB\n",
         );
         fs::write(&file, edited).expect("kb edit");
 
@@ -542,7 +548,7 @@ mod tests {
         assert!(text.contains("title: Revue Q3\n"), "{text}");
         assert!(text.contains("Résumé de la KB"), "{text}");
         let health = export_health(&store, meeting.id, &out).expect("health");
-        assert_eq!(health.modified, vec!["block:summary"]);
+        assert_eq!(health.modified, vec!["block:summary:meeting-notes"]);
         assert!(!health.unmarked);
     }
 

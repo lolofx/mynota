@@ -19,12 +19,8 @@ use std::path::{Component, Path, PathBuf};
 pub use crate::export_zones::ExportBase;
 use crate::export_zones::{self, Decision, OWNED_KEYS};
 
-/// Blocks every exported file carries, in order.
-pub const BLOCKS: [&str; 2] = ["transcript", "summary"];
-
-/// Blocks added after the first betas: a file without them gets them appended
-/// on the next export instead of being refused.
-pub const OPTIONAL_BLOCKS: [&str; 1] = ["notes"];
+/// Blocks of a format 1 file (before ADR 0025). The first two were required.
+pub const V1_BLOCKS: [&str; 3] = ["transcript", "summary", "notes"];
 
 /// Front matter key holding the meeting id.
 pub const ID_KEY: &str = "mynota_id";
@@ -139,10 +135,39 @@ pub fn front_matter_value(doc: &str, key: &str) -> Option<String> {
     })
 }
 
-/// Whether `doc` carries every marker pair a re-export needs.
+/// Names of the marked blocks of `doc` (pairs of markers), in file order.
+pub fn block_names(doc: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in doc.lines() {
+        let Some(name) = line
+            .trim()
+            .strip_prefix("<!-- mynota:begin ")
+            .and_then(|rest| rest.strip_suffix(" -->"))
+        else {
+            continue;
+        };
+        let name = name.trim();
+        if !name.is_empty() && !names.iter().any(|n| n == name) && block_range(doc, name).is_some()
+        {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+/// Whether `doc` has a front matter and at least one marker pair.
 pub fn has_markers(doc: &str) -> bool {
     let doc = doc.replace("\r\n", "\n");
-    split_front_matter(&doc).is_some() && BLOCKS.iter().all(|b| block_range(&doc, b).is_some())
+    split_front_matter(&doc).is_some() && !block_names(&doc).is_empty()
+}
+
+/// `mynota_format` of a front matter, 1 when absent.
+fn format_of(front: &[&str]) -> u32 {
+    front
+        .iter()
+        .find_map(|line| line.strip_prefix("mynota_format:"))
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(1)
 }
 
 /// Result of [`merge`].
@@ -154,6 +179,9 @@ pub struct Merged {
     pub base: ExportBase,
     /// Zones that hold something the app did not write and were left alone.
     pub modified: Vec<String>,
+    /// The file is in format 1 and was left as it is (ADR 0025, Q7): it has
+    /// text outside the markers or a block edited elsewhere.
+    pub legacy: bool,
 }
 
 /// Collects the decision for one zone: which text to put, the fingerprint to
@@ -201,30 +229,14 @@ impl Zones<'_> {
     }
 }
 
-/// Writes `fresh` into `existing`. Each zone is rewritten only when it still
-/// holds what the app wrote last (`base`), or nothing; a zone changed
-/// elsewhere is kept and reported in [`Merged::modified`]. Front matter is
-/// merged by key groups, so lists and multi-line values stay whole; text
-/// outside the zones is kept as is.
-pub fn merge(existing: &str, fresh: &str, base: &ExportBase) -> Result<Merged, LinkError> {
-    let crlf = existing.contains("\r\n");
-    let bom = existing.starts_with(BOM);
-    let old = existing.replace("\r\n", "\n");
-    let new = fresh.replace("\r\n", "\n");
-
-    let (old_front, old_body) = split_front_matter(&old).ok_or(LinkError::MarkersMissing)?;
-    let (new_front, _) = split_front_matter(&new).ok_or(LinkError::MarkersMissing)?;
-    let mut zones = Zones {
-        base,
-        next: ExportBase::new(),
-        modified: Vec::new(),
-    };
-
-    let new_groups = export_zones::parse_groups(&new_front);
+/// The front matter lines of the merged file: each owned key follows the
+/// decision of its zone, every other line is kept as it is.
+fn merge_front(old_front: &[&str], new_front: &[&str], zones: &mut Zones) -> Vec<String> {
+    let new_groups = export_zones::parse_groups(new_front);
     let new_of = |key: &str| new_groups.iter().find(|g| g.key.as_deref() == Some(key));
     let mut front: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for group in export_zones::parse_groups(&old_front) {
+    for group in export_zones::parse_groups(old_front) {
         let owned = group
             .key
             .as_deref()
@@ -258,18 +270,167 @@ pub fn merge(existing: &str, fresh: &str, base: &ExportBase) -> Result<Merged, L
             front.extend(group.lines.clone());
         }
     }
+    front
+}
 
-    let mut body = old_body.to_string();
-    for name in BLOCKS.iter().chain(OPTIONAL_BLOCKS.iter()) {
-        let required = BLOCKS.contains(name);
-        let fresh_range = block_range(&new, name);
-        if fresh_range.is_none() && required {
-            return Err(LinkError::MarkersMissing);
+/// Puts a block that the file lacks at its rank: after the nearest block
+/// before it, else before the nearest block after it, else at the end.
+fn insert_block(body: &mut String, names: &[String], index: usize, inner: &str) {
+    let name = &names[index];
+    let whole = format!("{}{inner}{}", begin(name), end(name));
+    for previous in names[..index].iter().rev() {
+        if let Some((_, stop)) = block_range(body, previous) {
+            body.insert_str(stop + end(previous).len(), &format!("\n\n{whole}"));
+            return;
         }
-        let Some((new_start, new_stop)) = fresh_range else {
+    }
+    for next in &names[index + 1..] {
+        if let Some((start, _)) = block_range(body, next) {
+            body.insert_str(start - begin(next).len(), &format!("{whole}\n\n"));
+            return;
+        }
+    }
+    if !body.ends_with('\n') {
+        body.push('\n');
+    }
+    body.push('\n');
+    body.push_str(&whole);
+    body.push('\n');
+}
+
+fn assemble(bom: bool, crlf: bool, front: &[String], body: &str) -> String {
+    let mut out = String::new();
+    if bom {
+        out.push(BOM);
+    }
+    out.push_str("---\n");
+    for line in front {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str("---\n");
+    out.push_str(body);
+    if crlf {
+        out.replace('\n', "\r\n")
+    } else {
+        out
+    }
+}
+
+/// Moves a format 1 file to format 2 when that loses nothing: no text outside
+/// the markers and every block still as the app wrote it. The new body is the
+/// fresh one; front matter keys of the KB are kept. Otherwise the file is
+/// left as it is.
+fn migrate(
+    existing: &str,
+    old_front: &[&str],
+    old_body: &str,
+    new_front: &[&str],
+    new_body: &str,
+    base: &ExportBase,
+    (bom, crlf): (bool, bool),
+) -> Merged {
+    let untouched = || Merged {
+        text: existing.to_string(),
+        base: base.clone(),
+        modified: Vec::new(),
+        legacy: true,
+    };
+    let mut rest = old_body.to_string();
+    for name in block_names(old_body) {
+        let Some((start, stop)) = block_range(old_body, &name) else {
+            return untouched();
+        };
+        let unchanged = V1_BLOCKS.contains(&name.as_str())
+            && base
+                .get(&export_zones::block_zone(&name))
+                .map(String::as_str)
+                == Some(export_zones::fingerprint(&old_body[start..stop]).as_str());
+        if !unchanged {
+            return untouched();
+        }
+        if let Some((s, e)) = block_range(&rest, &name) {
+            rest.replace_range(s - begin(&name).len()..e + end(&name).len(), "");
+        }
+    }
+    if !rest.trim().is_empty() {
+        return untouched();
+    }
+
+    let mut zones = Zones {
+        base,
+        next: ExportBase::new(),
+        modified: Vec::new(),
+    };
+    let front = merge_front(old_front, new_front, &mut zones);
+    for name in block_names(new_body) {
+        if let Some((start, stop)) = block_range(new_body, &name) {
+            zones.remember(
+                &export_zones::block_zone(&name),
+                Some(&new_body[start..stop]),
+            );
+        }
+    }
+    Merged {
+        text: assemble(bom, crlf, &front, new_body),
+        base: zones.next,
+        modified: zones.modified,
+        legacy: false,
+    }
+}
+
+/// Writes `fresh` into `existing`. Each zone is rewritten only when it still
+/// holds what the app wrote last (`base`), or nothing; a zone changed
+/// elsewhere is kept and reported in [`Merged::modified`]. Front matter is
+/// merged by key groups, so lists and multi-line values stay whole; text
+/// outside the zones is kept as is. A block the file lacks is added at its
+/// rank. A format 1 file is moved to format 2 only when nothing is lost
+/// (see [`migrate`]).
+pub fn merge(existing: &str, fresh: &str, base: &ExportBase) -> Result<Merged, LinkError> {
+    let crlf = existing.contains("\r\n");
+    let bom = existing.starts_with(BOM);
+    let old = existing.replace("\r\n", "\n");
+    let new = fresh.replace("\r\n", "\n");
+
+    let (old_front, old_body) = split_front_matter(&old).ok_or(LinkError::MarkersMissing)?;
+    let (new_front, new_body) = split_front_matter(&new).ok_or(LinkError::MarkersMissing)?;
+    if block_names(old_body).is_empty() {
+        return Err(LinkError::MarkersMissing);
+    }
+    let fresh_v2 = format_of(&new_front) >= 2;
+    if fresh_v2 && format_of(&old_front) < 2 {
+        return Ok(migrate(
+            existing,
+            &old_front,
+            old_body,
+            &new_front,
+            new_body,
+            base,
+            (bom, crlf),
+        ));
+    }
+    // A format 1 render needs both of its first blocks in the file.
+    if !fresh_v2 {
+        for name in &V1_BLOCKS[..2] {
+            if block_range(old_body, name).is_none() || block_range(new_body, name).is_none() {
+                return Err(LinkError::MarkersMissing);
+            }
+        }
+    }
+    let mut zones = Zones {
+        base,
+        next: ExportBase::new(),
+        modified: Vec::new(),
+    };
+    let front = merge_front(&old_front, &new_front, &mut zones);
+
+    let names = block_names(new_body);
+    let mut body = old_body.to_string();
+    for (index, name) in names.iter().enumerate() {
+        let Some((new_start, new_stop)) = block_range(new_body, name) else {
             continue;
         };
-        let fresh_inner = &new[new_start..new_stop];
+        let fresh_inner = &new_body[new_start..new_stop];
         let zone = export_zones::block_zone(name);
         match block_range(&body, name) {
             Some((start, stop)) => {
@@ -281,37 +442,19 @@ pub fn merge(existing: &str, fresh: &str, base: &ExportBase) -> Result<Merged, L
                     body.replace_range(start..stop, fresh_inner);
                 }
             }
-            None if required => return Err(LinkError::MarkersMissing),
             None => {
                 if zones.resolve(zone, None, Some(fresh_inner)).is_some() {
-                    let whole = format!("{}{fresh_inner}{}", begin(name), end(name));
-                    if !body.ends_with('\n') {
-                        body.push('\n');
-                    }
-                    body.push('\n');
-                    body.push_str(&whole);
-                    body.push('\n');
+                    insert_block(&mut body, &names, index, fresh_inner);
                 }
             }
         }
     }
 
-    let mut out = String::new();
-    if bom {
-        out.push(BOM);
-    }
-    out.push_str("---\n");
-    for line in &front {
-        out.push_str(line);
-        out.push('\n');
-    }
-    out.push_str("---\n");
-    out.push_str(&body);
-    let text = if crlf { out.replace('\n', "\r\n") } else { out };
     Ok(Merged {
-        text,
+        text: assemble(bom, crlf, &front, &body),
         base: zones.next,
         modified: zones.modified,
+        legacy: false,
     })
 }
 
@@ -467,6 +610,8 @@ pub struct ExportOutcome {
     pub base: ExportBase,
     /// Zones left alone because they were edited elsewhere.
     pub modified: Vec<String>,
+    /// A format 1 file left as it is (see [`Merged::legacy`]).
+    pub legacy: bool,
 }
 
 /// Every zone of a document the app just rendered, fingerprinted.
@@ -483,7 +628,7 @@ fn base_of(fresh: &str) -> ExportBase {
             }
         }
     }
-    for name in BLOCKS.iter().chain(OPTIONAL_BLOCKS.iter()) {
+    for name in &block_names(&doc) {
         if let Some((start, stop)) = block_range(&doc, name) {
             base.insert(
                 export_zones::block_zone(name),
@@ -512,6 +657,7 @@ fn merge_into(
                 relative: relative.to_string(),
                 base: merged.base,
                 modified: merged.modified,
+                legacy: merged.legacy,
             });
         }
     }
@@ -589,6 +735,7 @@ pub fn write_export(
                 relative: name,
                 base: base_of(fresh),
                 modified: Vec::new(),
+                legacy: false,
             });
         }
         let existing = fs::read_to_string(&path).unwrap_or_default();
@@ -1194,5 +1341,124 @@ mod tests {
         assert!(merged.text.starts_with('\u{feff}'));
         assert!(merged.text.contains("KB\r\n"), "{:?}", merged.text);
         assert_eq!(merged.modified, vec!["block:summary"]);
+    }
+
+    // --- format 2 (ADR 0025) ---
+
+    use crate::md_format::{self, DocInput, Line};
+
+    fn v2(summary: &str, notes: &str, audio: bool) -> String {
+        md_format::render(&DocInput {
+            id: "1".into(),
+            title: "Point".into(),
+            date: "2026-12-11T14:00:00".into(),
+            status: "to-summarize".into(),
+            sources: if audio { vec!["audio".into()] } else { vec![] },
+            summaries: if summary.is_empty() {
+                vec![]
+            } else {
+                vec![("meeting-notes".into(), summary.into())]
+            },
+            notes: notes.into(),
+            transcript: vec![Line {
+                start_sec: 1,
+                speaker: Some("Me".into()),
+                text: "Bonjour".into(),
+            }],
+            ..DocInput::default()
+        })
+    }
+
+    /// What a format 1 export looked like.
+    fn v1_file(extra: &str) -> String {
+        format!(
+            "---\ntitle: Point\nspeakers: [Me]\nstatus: to-summarize\n{ID_KEY}: 1\ntags: [client-x]\n---\n{extra}\n{}\n{}\n{}",
+            block("transcript", "[00:00:01] Me: Bonjour"),
+            block("summary", ""),
+            block("notes", "")
+        )
+    }
+
+    #[test]
+    fn a_v2_zone_edited_in_the_kb_is_kept_and_the_others_follow() {
+        let first = v2("", "", true);
+        let edited = first.replace(
+            "<!-- mynota:begin summary:decisions -->\n",
+            "<!-- mynota:begin summary:decisions -->\n## Decisions\n\n- KB\n",
+        );
+        let merged = merge(&edited, &v2("Résumé", "n", true), &base_of(&first)).expect("merge");
+        assert!(merged.text.contains("- KB"), "{}", merged.text);
+        assert!(
+            merged.text.contains("## Summary\n\nRésumé"),
+            "{}",
+            merged.text
+        );
+        assert_eq!(merged.modified, vec!["block:summary:decisions"]);
+        assert!(!merged.legacy);
+    }
+
+    #[test]
+    fn a_block_the_file_lacks_is_inserted_at_its_rank() {
+        let without = v2("", "", false);
+        let with_audio = v2("", "", true);
+        let merged = merge(&without, &with_audio, &base_of(&without)).expect("merge");
+        let begin_notes = merged.text.find("begin notes").expect("notes");
+        let begin_transcript = merged
+            .text
+            .find("begin transcript:audio")
+            .expect("transcript");
+        assert!(begin_notes < begin_transcript);
+        assert_eq!(block_names(&merged.text).len(), 6);
+
+        // Before its next neighbour when nothing precedes it.
+        let stripped = merged.text.replace(
+            "<!-- mynota:begin summary:meeting-notes -->\n<!-- mynota:end summary:meeting-notes -->\n\n",
+            "",
+        );
+        let mut base = base_of(&with_audio);
+        base.remove("block:summary:meeting-notes");
+        let again = merge(&stripped, &with_audio, &base).expect("again");
+        assert_eq!(block_names(&again.text), block_names(&with_audio));
+    }
+
+    #[test]
+    fn a_v1_file_without_outside_text_moves_to_v2_and_keeps_the_kb_keys() {
+        let old = v1_file("");
+        let merged = merge(&old, &v2("R", "", true), &base_of(&old)).expect("merge");
+        assert!(!merged.legacy);
+        let text = &merged.text;
+        assert!(text.contains("mynota_format: 2\n"), "{text}");
+        assert!(text.contains("tags: [client-x]\n"), "{text}");
+        assert!(!text.contains("speakers: [Me]"), "{text}");
+        assert!(
+            text.contains("<!-- mynota:begin transcript:audio -->"),
+            "{text}"
+        );
+        assert!(!text.contains("mynota:begin transcript -->"), "{text}");
+        // The next pass is an ordinary v2 merge: nothing to change.
+        let next = merge(text, &v2("R", "", true), &merged.base).expect("next");
+        assert_eq!(next.text, *text);
+        assert!(next.modified.is_empty());
+    }
+
+    #[test]
+    fn a_v1_file_with_text_outside_the_markers_or_an_edited_block_is_left_as_it_is() {
+        let with_text = v1_file("\nMes notes perso\n");
+        let merged = merge(&with_text, &v2("R", "", true), &base_of(&with_text)).expect("merge");
+        assert!(merged.legacy);
+        assert_eq!(merged.text, with_text);
+
+        let clean = v1_file("");
+        let edited = clean.replace(
+            "<!-- mynota:begin summary -->\n",
+            "<!-- mynota:begin summary -->\nRésumé KB\n",
+        );
+        let merged = merge(&edited, &v2("R", "", true), &base_of(&clean)).expect("merge");
+        assert!(merged.legacy);
+        assert_eq!(merged.text, edited);
+        // No fingerprints at all: cannot prove nothing is lost.
+        let merged = merge(&clean, &v2("R", "", true), &ExportBase::new()).expect("merge");
+        assert!(merged.legacy);
+        assert_eq!(merged.base, ExportBase::new());
     }
 }
