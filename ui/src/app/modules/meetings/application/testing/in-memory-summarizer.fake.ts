@@ -29,6 +29,10 @@ export class InMemorySummarizerFake extends SummarizerPort {
    * `undefined` when that call omitted it. Exposed for assertions.
    */
   lastInstructions: SummaryInstructionsDraft | undefined;
+  /** `confirmOverwrite` of the most recent `summarize()` call. */
+  lastConfirmOverwrite: boolean | undefined;
+  /** When set, `summarize()` rejects with it (once cleared by the test). */
+  summarizeError: Error | undefined;
 
   private savedSummaryKey(id: MeetingId, template: string, language: string): string {
     return `${id}::${template}::${language}`;
@@ -39,8 +43,13 @@ export class InMemorySummarizerFake extends SummarizerPort {
     template: SummaryTemplate,
     language?: string,
     instructions?: SummaryInstructionsDraft,
+    confirmOverwrite?: boolean,
   ): Promise<Summary> {
     this.lastInstructions = instructions;
+    this.lastConfirmOverwrite = confirmOverwrite;
+    if (this.summarizeError !== undefined) {
+      throw this.summarizeError;
+    }
     const summary: Summary = {
       template: template.name,
       markdown: `# ${template.name}\n\nSummary body.`,

@@ -608,5 +608,21 @@
     "importedCount": "{{count}} summaries imported.",
     "missing": "Left out: {{names}}.",
     "ignored": "Not matching any tab: {{names}}."
+  },
+  "overwriteConfirm": {
+    "title": "Replace what was corrected in the file?",
+    "transcriptBody": "The transcript was corrected in the .md file: these corrections will be replaced.",
+    "summaryBody": "The summary was corrected in the .md file: these corrections will be replaced.",
+    "cancel": "Keep the file's version",
+    "confirm": "Replace"
+  },
+  "exportGate": {
+    "title": "Choose an export folder",
+    "body": "Mynota keeps every meeting as a Markdown file in a folder of your choice. Choose it before recording or opening your meetings.",
+    "choose": "Choose a folder…",
+    "progressTitle": "Exporting your meetings",
+    "count": "{{done}} / {{total}} meetings exported",
+    "failed": "{{count}} meeting(s) could not be exported:",
+    "close": "Close"
   }
 }

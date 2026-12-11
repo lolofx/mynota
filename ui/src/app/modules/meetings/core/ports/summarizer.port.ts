@@ -34,6 +34,8 @@ export abstract class SummarizerPort {
     template: SummaryTemplate,
     language?: string,
     instructions?: SummaryInstructionsDraft,
+    /** Replace a summary corrected in the exported file (else rejects with EDITED_IN_FILE). */
+    confirmOverwrite?: boolean,
   ): Promise<Summary>;
   abstract listLanguages(): Promise<readonly SummaryLanguage[]>;
   abstract tokens(): Observable<SummaryToken>;

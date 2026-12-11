@@ -29,6 +29,7 @@ const KNOWN_ERROR_CODES: readonly MeetingsErrorCode[] = [
   'MODELS_MISSING',
   'PATH',
   'UPDATER',
+  'EDITED_IN_FILE',
 ];
 
 interface RawErrorEnvelope {

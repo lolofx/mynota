@@ -40,4 +40,8 @@ export interface MeetingDto {
   readonly transcriptionPending?: boolean;
   readonly audioLanguage?: string | null;
   readonly expectedSpeakers?: number | null;
+  /** Tags read from the exported file (P3); optional so older fixtures type-check. */
+  readonly tags?: readonly string[];
+  /** Zones that came from the exported file (`block:transcript:audio`...), P3. */
+  readonly fileEdited?: readonly string[];
 }

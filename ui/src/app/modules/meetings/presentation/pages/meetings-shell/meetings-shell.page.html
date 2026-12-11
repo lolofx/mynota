@@ -294,6 +294,21 @@
   (dismissRequested)="systemAudioGuard.dismiss()"
 />
 
+<app-export-folder-gate
+  [folder]="exportGate.folder()"
+  [busy]="exportGate.busy()"
+  [error]="exportGate.error()"
+  [progress]="exportGate.progress()"
+  (chooseRequested)="exportGate.onChoose()"
+  (closeRequested)="exportGate.onClose()"
+/>
+
+<app-overwrite-confirm-dialog
+  [kind]="overwritePending()"
+  (confirmed)="facade.overwrite.confirm()"
+  (cancelled)="facade.overwrite.cancel()"
+/>
+
 @if (updateHandlers.visible()) {
   <app-update-consent-dialog
     (granted)="updateHandlers.onGranted()"

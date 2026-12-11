@@ -60,3 +60,48 @@ describe('TauriExportFolderAdapter', () => {
     expect(path).toBe('/notes/2026-10-28_21-57_Point.md');
   });
 });
+
+describe('TauriExportFolderAdapter file sync and first export (P3)', () => {
+  let adapter: TauriExportFolderAdapter;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [TauriExportFolderAdapter] });
+    adapter = TestBed.inject(TauriExportFolderAdapter);
+  });
+
+  afterEach(() => uninstallTauriInternalsStub());
+
+  it('syncFromExport invokes sync_meeting_from_export and passes the result through', async () => {
+    const received: unknown[] = [];
+    installTauriInternalsStub((cmd, args) => {
+      received.push([cmd, args]);
+      return { changed: true, zones: ['block:transcript:audio'] };
+    });
+
+    const result = await adapter.syncFromExport('m1');
+
+    expect(result).toEqual({ changed: true, zones: ['block:transcript:audio'] });
+    expect(received).toEqual([['sync_meeting_from_export', { meetingId: 'm1' }]]);
+  });
+
+  it('initialExportDone reads initialExportDone from get_export_prefs, false when absent', async () => {
+    installTauriInternalsStub(() => ({ folder: '/notes', initialExportDone: true }));
+    expect(await adapter.initialExportDone()).toBe(true);
+
+    installTauriInternalsStub(() => ({ folder: '/notes' }));
+    expect(await adapter.initialExportDone()).toBe(false);
+  });
+
+  it('starts the first export and reads its progress', async () => {
+    const received: unknown[] = [];
+    const progress = { running: true, total: 2, done: 1, failed: [], finished: false };
+    installTauriInternalsStub((cmd) => {
+      received.push(cmd);
+      return cmd === 'initial_export_progress' ? progress : undefined;
+    });
+
+    await adapter.startInitialExport();
+    expect(await adapter.initialExportProgress()).toEqual(progress);
+    expect(received).toEqual(['start_initial_export', 'initial_export_progress']);
+  });
+});

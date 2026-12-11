@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", 480] */
+/* eslint max-lines: ["error", 496] */
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
@@ -23,6 +23,9 @@ import { CreateFolderUseCase } from '../use-cases/create-folder.usecase';
 import { DeleteFolderUseCase } from '../use-cases/delete-folder.usecase';
 import { DeleteMeetingUseCase } from '../use-cases/delete-meeting.usecase';
 import { DeleteSummaryUseCase } from '../use-cases/delete-summary.usecase';
+import { runDiarizeMeeting, runRetranscribeMeeting } from './meetings-facade-retranscribe.support';
+import { runReloadFromExport } from './meetings-facade-reload.support';
+import { OverwriteConfirmation } from './overwrite-confirmation';
 import { DiarizeMeetingUseCase } from '../use-cases/diarize-meeting.usecase';
 import { EditSummaryUseCase } from '../use-cases/edit-summary.usecase';
 import { ExportMeetingUseCase } from '../use-cases/export-meeting.usecase';
@@ -57,14 +60,12 @@ import {
   runCancelImport,
   runCancelSummarization,
   runDeleteSummary,
-  runDiarizeMeeting,
   runEditSummary,
   runExportMeeting,
   runGuarded,
   runImportAudio,
   runLoadSummary,
   runPlaceMeeting,
-  runRetranscribeMeeting,
   runSetSummaryGuidelines,
   runSummarizeMeeting,
 } from './meetings-facade.support';
@@ -99,6 +100,8 @@ export class MeetingsFacade {
   private readonly stopRecordingUseCase = inject(StopRecordingUseCase);
   private readonly cancelRecordingUseCase = inject(CancelRecordingUseCase);
   private readonly listMeetingsUseCase = inject(ListMeetingsUseCase);
+  /** The action refused because the exported file holds a correction; the shell shows a confirmation dialog (Q16). */
+  readonly overwrite = new OverwriteConfirmation();
   private readonly openMeetingUseCase = inject(OpenMeetingUseCase);
   private readonly deleteMeetingUseCase = inject(DeleteMeetingUseCase);
   private readonly deleteSummaryUseCase = inject(DeleteSummaryUseCase);
@@ -225,6 +228,8 @@ export class MeetingsFacade {
   clearError = (): void => this.store.clearError();
   loadMeetings = (): Promise<void> =>
     this.guarded(async () => this.store.setMeetings(await this.listMeetingsUseCase.list()), 'loadMeetings');
+  /** Re-reads the open meeting after the exported file changed it (P3); keeps the list, summary tabs and undo stacks coherent. */
+  reloadFromExport = (id: MeetingId): Promise<void> => runReloadFromExport(this.store, this.openMeetingUseCase, id);
   openMeeting = (id: MeetingId): Promise<void> =>
     this.guarded(async () => this.store.setSelectedMeeting(await this.openMeetingUseCase.open(id)), 'openMeeting');
   async deleteMeeting(id: MeetingId): Promise<void> {
@@ -273,7 +278,7 @@ export class MeetingsFacade {
 
   /** Generates a summary for one (meeting, template, language) triple; see `runSummarizeMeeting`. */
   summarizeMeeting = (id: MeetingId, template: SummaryTemplate): Promise<void> =>
-    runSummarizeMeeting(this.store, this.summarizeMeetingUseCase, id, template);
+    runSummarizeMeeting(this.store, this.summarizeMeetingUseCase, id, template, this.overwrite);
 
   cancelSummarization = (): Promise<void> => runCancelSummarization(this.store, this.cancelSummarizationUseCase);
 
@@ -317,7 +322,7 @@ export class MeetingsFacade {
 
   /** Re-transcribes an existing meeting, optionally replacing its audio; see `runRetranscribeMeeting`. */
   async retranscribeMeeting(id: MeetingId, replaceAudio: boolean): Promise<void> {
-    await runRetranscribeMeeting(this.store, this.fileDialog, this.retranscribeMeetingUseCase, id, replaceAudio);
+    await runRetranscribeMeeting(this.store, this.fileDialog, this.retranscribeMeetingUseCase, id, replaceAudio, this.overwrite);
   }
 
   /** Cancels an in-flight import/re-transcribe; always clears `importing`, even on failure. */
@@ -327,7 +332,7 @@ export class MeetingsFacade {
 
   /** Detects speakers in a meeting's system-audio track and relabels its transcript; see `runDiarizeMeeting`. */
   async diarizeMeeting(id: MeetingId): Promise<void> {
-    await runDiarizeMeeting(this.store, this.diarizeMeetingUseCase, id);
+    await runDiarizeMeeting(this.store, this.diarizeMeetingUseCase, id, this.overwrite);
   }
 
   checkSystemAudio = (): Promise<void> =>

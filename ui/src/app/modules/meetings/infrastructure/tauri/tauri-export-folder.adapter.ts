@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import type { ExportLink } from '../../core/ports/export-folder.port';
+import type { ExportLink, ExportSyncResult, InitialExportProgress } from '../../core/ports/export-folder.port';
 import { ExportFolderPort } from '../../core/ports/export-folder.port';
 import { invokeCommand } from './ipc';
 
@@ -42,5 +42,22 @@ export class TauriExportFolderAdapter extends ExportFolderPort {
 
   override async rescan(): Promise<number> {
     return invokeCommand('rescan_export_folder', {});
+  }
+
+  override async syncFromExport(meetingId: string): Promise<ExportSyncResult> {
+    return invokeCommand('sync_meeting_from_export', { meetingId });
+  }
+
+  override async initialExportDone(): Promise<boolean> {
+    const prefs = await invokeCommand('get_export_prefs', {});
+    return prefs.initialExportDone === true;
+  }
+
+  override async startInitialExport(): Promise<void> {
+    await invokeCommand('start_initial_export', {});
+  }
+
+  override async initialExportProgress(): Promise<InitialExportProgress> {
+    return invokeCommand('initial_export_progress', {});
   }
 }

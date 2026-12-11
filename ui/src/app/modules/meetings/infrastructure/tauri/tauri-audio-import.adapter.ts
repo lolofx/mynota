@@ -16,10 +16,11 @@ export class TauriAudioImportAdapter extends AudioImportPort {
     return mapMeetingDtoToDomain(dto);
   }
 
-  override async retranscribe(id: MeetingId, path?: string): Promise<Meeting> {
+  override async retranscribe(id: MeetingId, path?: string, confirmOverwrite?: boolean): Promise<Meeting> {
     const dto = await invokeCommand('retranscribe_meeting', {
       meetingId: id,
       ...(path !== undefined ? { path } : {}),
+      ...(confirmOverwrite === true ? { confirmOverwrite } : {}),
     });
     return mapMeetingDtoToDomain(dto);
   }
@@ -28,8 +29,8 @@ export class TauriAudioImportAdapter extends AudioImportPort {
     await invokeCommand('cancel_import', {});
   }
 
-  override async diarize(id: MeetingId): Promise<Meeting> {
-    const dto = await invokeCommand('diarize_meeting', { meetingId: id });
+  override async diarize(id: MeetingId, confirmOverwrite?: boolean): Promise<Meeting> {
+    const dto = await invokeCommand('diarize_meeting', { meetingId: id, ...(confirmOverwrite === true ? { confirmOverwrite } : {}) });
     return mapMeetingDtoToDomain(dto);
   }
 
