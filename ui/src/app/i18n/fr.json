@@ -83,6 +83,7 @@
       "stayNote": "Le nouvel emplacement démarre vide — les réunions existantes restent dans {{path}} (rien n’est supprimé ni fusionné).",
       "change": "Modifier…",
       "reset": "Rétablir par défaut",
+      "outOfScope": "Mynota ne peut lire ses enregistrements que depuis ces dossiers : {{allowed}}. {{path}} est en dehors. Pour alimenter votre KB, choisissez plutôt le dossier d’export Markdown.",
       "restartRequired": "Emplacement modifié — redémarrez l’application pour utiliser le nouvel emplacement."
     },
     "export": {
@@ -166,6 +167,7 @@
     "AUDIO": "Impossible d’accéder au microphone.",
     "MODELS_MISSING": "Un modèle requis est manquant. Pour les résumés, choisissez un modèle à télécharger ou configurez un serveur de résumé dans les paramètres.",
     "PATH": "L’emplacement de fichier sélectionné n’est pas valide.",
+    "STORAGE_OUT_OF_SCOPE": "Ce dossier est en dehors de ceux que Mynota peut lire. Choisissez un dossier dans ~/mynota.",
     "UPDATER": "Le programme de mise à jour n’a pas pu installer ou redémarrer l’application.",
     "CANCELLED": "L’opération a été annulée.",
     "AUDIO_CHUNKS_DROPPED": "Une partie de l’audio a été perdue pendant l’enregistrement ; la transcription peut être incomplète.",

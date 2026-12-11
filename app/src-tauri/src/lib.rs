@@ -24,6 +24,7 @@ pub mod session;
 pub mod session_manifest;
 pub mod state;
 pub mod storage_prefs;
+pub mod storage_scope;
 pub mod store;
 pub mod summary_models;
 pub mod summary_prefs;

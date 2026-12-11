@@ -18,6 +18,7 @@ export type MeetingsErrorCode =
   | 'AUDIO'
   | 'MODELS_MISSING'
   | 'PATH'
+  | 'STORAGE_OUT_OF_SCOPE'
   | 'UPDATER'
   | 'CANCELLED'
   | 'AUDIO_CHUNKS_DROPPED'

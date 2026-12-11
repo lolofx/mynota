@@ -4,7 +4,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ExportFolderFacade } from '../../../application/facades/export-folder.facade';
 import { MeetingsFacade } from '../../../application/facades/meetings.facade';
+import { I18n } from '../../../../../i18n/i18n.service';
 import { FileDialogPort } from '../../../core/ports/file-dialog.port';
+
+import { describeStorageScopeError } from './storage-scope-error';
 
 /** Settings-modal visibility + close affordances + native-menu open, grouped so `MeetingsShellPage` stays under the 400-line `max-lines` cap. */
 export interface SettingsControls {
@@ -71,6 +74,7 @@ export function createSettingsControls(
   // storage wiring and provide no `FileDialogPort` — a missing dialog
   // degrades Change… to a no-op, never throws (mirrors the `stopPhase`
   // `Partial` view in `meetings-shell.page.ts`).
+  const i18n = inject(I18n);
   const fileDialog = inject(FileDialogPort, { optional: true });
   // Optional for the same reason: specs that predate the export folder.
   const exportFolderFacade = inject(ExportFolderFacade, { optional: true });
@@ -93,7 +97,7 @@ export function createSettingsControls(
     if (error.source !== 'setStorageLocation' && error.source !== 'resetStorageLocation' && error.source !== 'loadStorageLocation') {
       return null;
     }
-    return error.message;
+    return error.code === 'STORAGE_OUT_OF_SCOPE' ? describeStorageScopeError(error.message, (key, params) => i18n.t(key, params)) : error.message;
   });
   const openSettings = (): void => {
     showAbout.set(false);
@@ -151,7 +155,7 @@ export function createSettingsControls(
       storageWorking.set(true);
       void (async () => {
         try {
-          const directory = await fileDialog.selectDirectory();
+          const directory = await fileDialog.selectDirectory({ startInMynotaFolder: true });
           if (directory === null) {
             return;
           }

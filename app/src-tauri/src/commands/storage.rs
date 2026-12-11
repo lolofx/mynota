@@ -26,6 +26,7 @@ use crate::error::AppError;
 use crate::paths::{self, PathError};
 use crate::state::AppState;
 use crate::storage_prefs::StoragePrefs;
+use crate::storage_scope;
 
 /// `MYNA_DATA_DIR` override key, read directly (rather than through
 /// [`crate::paths`]) so `reset_storage_location` can tell "the override pins
@@ -103,30 +104,15 @@ pub fn refuse_when_data_dir_pinned_with(
     Ok(())
 }
 
-/// Whether `path` lies inside the Tauri asset-protocol scope: `~/mynota`,
-/// iCloud Drive (`~/Library/Mobile Documents/`), or one of `extra_roots`
-/// (the app-data parent/dir and resource dir in production).
-///
-/// Pure over explicit parameters — rather than resolving the home directory
-/// and Tauri dirs internally — so the scope decision is unit-testable
-/// against tempdirs without booting Tauri.
-pub fn storage_path_in_scope(path: &Path, home: &Path, extra_roots: &[PathBuf]) -> bool {
-    if path.starts_with(home.join("mynota")) {
-        return true;
-    }
-    if path.starts_with(home.join("Library").join("Mobile Documents")) {
-        return true;
-    }
-    extra_roots.iter().any(|root| path.starts_with(root))
-}
+pub use crate::storage_scope::storage_path_in_scope;
 
 /// Rejects a candidate storage location outside the Tauri asset-protocol
 /// scope (`tauri.conf.json`: `$RESOURCE`, `$APPDATA`, `$HOME/mynota`,
 /// `$HOME/Library/Mobile Documents`). Migrating the archive somewhere the
 /// webview cannot read would move the bytes and then break every
 /// recording/transcript/summary load — including audio playback — with no
-/// error at move time, so the move itself must refuse with a clear
-/// [`AppError::Path`] naming the scope.
+/// error at move time, so the move itself must refuse with the dedicated
+/// [`AppError::StorageOutOfScope`] listing the folders allowed here.
 fn check_storage_scope(app: &AppHandle, path: &Path) -> Result<(), AppError> {
     let home = match paths::home_dir_for_export() {
         Ok(home) => home,
@@ -145,11 +131,14 @@ fn check_storage_scope(app: &AppHandle, path: &Path) -> Result<(), AppError> {
     if storage_path_in_scope(path, &home, &extra_roots) {
         return Ok(());
     }
-    Err(AppError::Path(format!(
-        "storage location must be inside ~/mynota, iCloud Drive (~/Library/Mobile Documents/), \
-         or the app data directory — {} is outside the readable scope",
-        path.display()
-    )))
+    let allowed = storage_scope::allowed_storage_roots(
+        &home,
+        app.path().app_data_dir().ok().as_deref(),
+        cfg!(target_os = "macos"),
+    );
+    Err(AppError::StorageOutOfScope(
+        storage_scope::scope_refusal_payload(path, &allowed),
+    ))
 }
 
 /// Synchronous body of [`get_storage_location`], run on a blocking-pool thread.
