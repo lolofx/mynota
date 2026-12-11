@@ -27,6 +27,7 @@ use crate::domain::MeetingId;
 use crate::dto::{AudioSourceDto, MeetingDto, TranscriptDto};
 use crate::error::AppError;
 use crate::events::{emit_recording_state, ErrorPayload, RecordingStatePayload, APP_ERROR};
+use crate::ingest;
 use crate::paths;
 use crate::recovery;
 use crate::session::{
@@ -84,7 +85,15 @@ pub async fn start_recording(
     language: Option<String>,
     speakers: Option<u8>,
     folder_id: Option<String>,
+    meeting_id: Option<String>,
 ) -> Result<MeetingDto, AppError> {
+    let existing = meeting_id
+        .as_deref()
+        .map(|raw| {
+            raw.parse::<MeetingId>()
+                .map_err(|_| AppError::NotFound(raw.to_string()))
+        })
+        .transpose()?;
     let folder = folder_id
         .as_deref()
         .and_then(|raw| raw.parse::<crate::domain::FolderId>().ok());
@@ -99,6 +108,7 @@ pub async fn start_recording(
                 language,
                 speakers,
                 folder,
+                existing,
             },
         )
     })
@@ -119,6 +129,25 @@ struct RecordingHints {
     /// Category or series chosen before recording (P4): the first export puts
     /// the file there.
     folder: Option<crate::domain::FolderId>,
+    /// A meeting created earlier without audio (P5, `create_meeting`): the
+    /// recording goes into it instead of creating a new one.
+    existing: Option<MeetingId>,
+}
+
+/// Files `meeting` in the category or series `folder` (P4), when it still
+/// exists; otherwise returns it unchanged.
+pub(crate) fn place_in_folder(
+    state: &AppState,
+    meeting: crate::domain::Meeting,
+    folder: crate::domain::FolderId,
+) -> Result<crate::domain::Meeting, AppError> {
+    let all = state.folders.list()?;
+    Ok(match crate::tree_sync::location_of_folder(&all, folder) {
+        Some(location) => meeting
+            .with_location(location.category, location.series)
+            .with_folder(Some(folder)),
+        None => meeting,
+    })
 }
 
 /// Synchronous body of [`start_recording`], run on a blocking-pool thread.
@@ -137,20 +166,41 @@ fn start_recording_blocking(
     let mut session_slot = lock_session(&state)?;
     guard_start(session_slot.is_some(), state.import_busy())?;
 
-    let effective_title = resolve_new_title(&title, OffsetDateTime::now_utc());
-    let created = state.store.create(&effective_title)?;
-    let mut meeting = created.with_capture_hints(hints.language.as_deref(), hints.speakers);
-    if let Some(folder) = hints.folder {
-        let all = state.folders.list()?;
-        if let Some(location) = crate::tree_sync::location_of_folder(&all, folder) {
-            meeting = meeting
-                .with_location(location.category, location.series)
-                .with_folder(Some(folder));
+    let meeting = match hints.existing {
+        Some(id) => {
+            let current = state.store.get(id)?;
+            crate::recording_target::guard_record_into(
+                ingest::has_audio(&state.store.audio_path(id)),
+                current.audio_purged,
+                current
+                    .transcript
+                    .as_ref()
+                    .is_some_and(|t| !t.segments.is_empty()),
+            )?;
+            let merged = crate::recording_target::merge_hints(
+                &current,
+                hints.language.as_deref(),
+                hints.speakers,
+            );
+            if merged != current {
+                state.store.save(&merged)?;
+            }
+            merged
         }
-    }
-    if meeting != created {
-        state.store.save(&meeting)?;
-    }
+        None => {
+            let effective_title = resolve_new_title(&title, OffsetDateTime::now_utc());
+            let created = state.store.create(&effective_title)?;
+            let meeting = created.with_capture_hints(hints.language.as_deref(), hints.speakers);
+            let meeting = match hints.folder {
+                Some(folder) => place_in_folder(&state, meeting, folder)?,
+                None => meeting,
+            };
+            if meeting != created {
+                state.store.save(&meeting)?;
+            }
+            meeting
+        }
+    };
     let audio_paths = AudioPaths {
         playback: state.store.audio_path(meeting.id),
         mic: state.store.mic_track_path(meeting.id),
@@ -209,6 +259,8 @@ fn start_recording_blocking(
         &vad_cfg,
     )?;
 
+    let mut session = session;
+    session.keeps_meeting = hints.existing.is_some();
     let session_source = session.source;
     let session_system_source = session.system_source();
     *session_slot = Some(session);
@@ -451,6 +503,7 @@ fn cancel_recording_blocking(app: &AppHandle) -> Result<(), AppError> {
     // (MINOR-1): the guard is held until the discard below completes.
     let (session, _stopping) = take_session(&state)?;
     let meeting_id = session.meeting_id;
+    let keeps_meeting = session.keeps_meeting;
     let source = session.source;
     let system_source = session.system_source();
 
@@ -466,6 +519,9 @@ fn cancel_recording_blocking(app: &AppHandle) -> Result<(), AppError> {
     // End-of-operation STT idle-TTL restart — see `stop_recording_blocking`.
     state.touch_stt_last_used();
 
+    if keeps_meeting {
+        return discard_cancelled_audio(&state.store, meeting_id, stop_result);
+    }
     discard_cancelled_meeting(&state.store, meeting_id, stop_result)
 }
 
@@ -499,6 +555,34 @@ fn discard_cancelled_meeting(
             Err(err)
         }
     }
+}
+
+/// The cancel path for a recording made into an existing meeting (P5): the
+/// meeting (its notes, its file) stays, only what the take wrote is removed:
+/// the WAVs, the transcript journal and the session manifest (so startup
+/// recovery cannot fold them back in).
+fn discard_cancelled_audio(
+    store: &FsMeetingStore,
+    meeting_id: MeetingId,
+    stop_result: Result<(myna_stt::Transcript, u32), AppError>,
+) -> Result<(), AppError> {
+    for path in [
+        store.audio_path(meeting_id),
+        store.mic_track_path(meeting_id),
+        store.system_track_path(meeting_id),
+        store.transcript_journal_path(meeting_id),
+        store.session_manifest_path(meeting_id),
+    ] {
+        if let Err(err) = std::fs::remove_file(&path) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                eprintln!(
+                    "myna-app: failed to remove {} after a cancelled take: {err}",
+                    path.display()
+                );
+            }
+        }
+    }
+    stop_result.map(|_| ())
 }
 
 /// Returns the current recording state, and the active meeting id if any.
