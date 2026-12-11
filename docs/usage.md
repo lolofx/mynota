@@ -84,6 +84,10 @@ You can also export one meeting by hand from the library, as Markdown or JSON.
 
 Under each meeting, **My notes** opens a panel with a quick-note line and a free Markdown text. A quick note is stamped with the time of the talk: the recording clock while you record, or the playback position once you listen to the audio (for a talk played on the computer, record it as system audio like a meeting). The text is saved a moment after you stop typing, kept in its own file (so re-transcribing or summarizing never touches it) and exported in its own block of the Markdown file (`notes`, under `## Notes`). Dictate with any tool that types into a field. The **Preview** tab shows the notes as formatted Markdown (headings, lists, quotes, code, tables).
 
+### A meeting without audio
+
+**New meeting** (welcome screen) creates a meeting with no audio: its Markdown file exists at once and the notes panel opens, so you can take notes during a call you do not record. Later, **Record the audio** on that meeting records into it, keeping its notes and its file; cancelling the take removes only the audio. A meeting that already has audio (or whose audio was freed, or that has a transcript) cannot be recorded into again. Re-transcribe and speaker detection are hidden until the meeting has audio.
+
 ## Archiving
 
 Archive a meeting from the library (or drop it on the **Archive** section) to tidy the list; nothing is deleted. Its exported file stays in the vault and its front matter says `status: archived`, going back to `to-summarize` or `summarized` when you unarchive it.

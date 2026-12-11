@@ -178,6 +178,8 @@
           (splitRatioChanged)="layoutControls.onSplitRatioChanged($event)"
           (transcriptCollapsedChanged)="layoutControls.onTranscriptCollapsedChanged($event)"
           (startRecordingRequested)="onRecord()"
+          (newMeetingRequested)="newMeeting.onNew()"
+          (recordAudioRequested)="newMeeting.onRecordAudio()"
           (importRequested)="onImportRequested()"
           (retranscribeRequested)="onRetranscribeRequested()"
           (replaceAudioRequested)="onReplaceAudioRequested()"
@@ -215,6 +217,7 @@
             [clockSec]="notes.clockSec()"
             [saving]="notes.saving()"
             [error]="notes.error()"
+            [openRequest]="newMeeting.openNotesRequest()"
             (textChanged)="notes.onTextChanged($event)"
             (noteAdded)="notes.onNoteAdded($event)"
           />

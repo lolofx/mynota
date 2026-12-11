@@ -23,6 +23,8 @@ export class WelcomePanelComponent {
 
   readonly startRecordingRequested = output<void>();
   readonly importRequested = output<void>();
+  /** "New meeting": a meeting without audio, opened on its notes (P5). */
+  readonly newMeetingRequested = output<void>();
 
   protected readonly actionsDisabled = computed(() => this.startingRecording() || this.importing());
 }

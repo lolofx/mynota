@@ -1,5 +1,5 @@
 import type { Folder, FolderId } from '../../core/models/folder.model';
-import type { MeetingId } from '../../core/models/meeting.model';
+import type { Meeting, MeetingId } from '../../core/models/meeting.model';
 import type { RecorderPort } from '../../core/ports/recorder.port';
 import type { TranscriberPort } from '../../core/ports/transcriber.port';
 import type { MeetingsStore } from '../stores/meetings.store';
@@ -31,6 +31,7 @@ export async function runStartRecording(
   startRecordingUseCase: StartRecordingUseCase,
   title: string,
   deviceName: string | undefined,
+  meetingId?: MeetingId,
 ): Promise<void> {
   store.setStartingRecording(true);
   try {
@@ -40,9 +41,13 @@ export async function runStartRecording(
       deviceName,
       store.captureSource(),
       store.selectedAudioSource(),
-      store.recordingHints.current(),
+      // A meeting made earlier already carries its language, speakers and place (P5).
+      meetingId === undefined ? store.recordingHints.current() : undefined,
+      meetingId,
     );
-    store.recordingHints.clearNextRecording();
+    if (meetingId === undefined) {
+      store.recordingHints.clearNextRecording();
+    }
     store.setSelectedMeeting(meeting);
     store.addMeeting(meeting);
     // Starting a recording switches the selection to a different meeting —
@@ -96,14 +101,24 @@ export async function runStopRecording(
 }
 
 /** Cancels the recording, dropping the cancelled meeting from the list and clearing the selection. */
-export async function runCancelRecording(store: MeetingsStore, cancelRecordingUseCase: CancelRecordingUseCase): Promise<void> {
+export async function runCancelRecording(
+  store: MeetingsStore,
+  cancelRecordingUseCase: CancelRecordingUseCase,
+  reopen?: (id: MeetingId) => Promise<Meeting>,
+): Promise<void> {
   const cancelled = store.selectedMeeting();
   try {
     await cancelRecordingUseCase.cancel();
-    if (cancelled) {
-      store.setMeetings(store.meetings().filter((meeting) => meeting.id !== cancelled.id));
+    // A take made into an existing meeting leaves the meeting (P5); a new one is gone.
+    const kept = cancelled && reopen ? await reopen(cancelled.id).catch(() => null) : null;
+    if (kept) {
+      store.updateMeeting(kept);
+    } else {
+      if (cancelled) {
+        store.setMeetings(store.meetings().filter((meeting) => meeting.id !== cancelled.id));
+      }
+      store.clearSelectedMeeting();
     }
-    store.clearSelectedMeeting();
     store.clearError();
   } catch (caught) {
     store.setError(toErrorInfo(caught));

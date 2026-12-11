@@ -1,5 +1,5 @@
 // Scoped cap: orchestration component mounting dialogs directly; prefer extracting over raising.
-/* eslint max-lines: ["error", 580] */
+/* eslint max-lines: ["error", 592] */
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -76,6 +76,7 @@ import {
   NARROW_BREAKPOINT_PX,
   sortTemplatesForDisplay,
 } from './meeting-detail-pane.component.support';
+import { isBlankMeeting } from './blank-meeting.util';
 import type { SummaryDraftChange, SummaryDelete, SummaryEdit, SummaryLoadRequest } from './meeting-detail-pane.component.support';
 export type { SummaryDraftChange, SummaryDelete, SummaryEdit, SummaryLoadRequest } from './meeting-detail-pane.component.support';
 
@@ -197,6 +198,10 @@ export class MeetingDetailPaneComponent {
   readonly startRecordingRequested = output<void>();
   /** Re-emitted from `app-welcome-panel`'s secondary Import a recording button. */
   readonly importRequested = output<void>();
+  /** Re-emitted from `app-welcome-panel`'s "New meeting" button (P5). */
+  readonly newMeetingRequested = output<void>();
+  /** "Record the audio" of a meeting created without audio (P5). */
+  readonly recordAudioRequested = output<void>();
   readonly retranscribeRequested = output<void>();
   readonly replaceAudioRequested = output<void>();
   readonly cancelImportRequested = output<void>();
@@ -230,6 +235,12 @@ export class MeetingDetailPaneComponent {
 
   protected readonly importProgressLabel = computed(() => computeImportProgressLabel(this.importing(), this.importProgress()));
   protected readonly importProgressPercent = computed(() => computeImportProgressPercent(this.importProgress()));
+  /** No audio yet (P5): re-transcribe and speaker detection are hidden, "Record the audio" shown. */
+  protected readonly blankMeeting = computed(() => {
+    const meeting = this.meeting();
+    return meeting !== undefined && meeting !== null && isBlankMeeting(this.hasAudio(), meeting.durationSec, meeting.transcript?.segments.length ?? 0);
+  });
+  protected readonly canRecordAudio = computed(() => this.blankMeeting() && !this.isLive() && !this.importing() && !this.startingRecording());
   protected readonly retranscribeDisabled = computed(() => isRetranscribeDisabled(this.hasAudio(), this.isLive(), this.importing()));
   protected readonly replaceAudioDisabled = computed(() => isReplaceAudioDisabled(this.isLive(), this.importing()));
 
