@@ -202,7 +202,14 @@ impl Zones<'_> {
         new: Option<&str>,
     ) -> Option<Option<String>> {
         let last = self.base.get(&zone).map(String::as_str);
-        match export_zones::decide(current, new, last) {
+        let decision = match export_zones::decide(current, new, last) {
+            // The app computes these: an edit elsewhere is overwritten.
+            Decision::Modified if export_zones::is_calculated(&zone) && new.is_some() => {
+                Decision::Write
+            }
+            other => other,
+        };
+        match decision {
             Decision::UpToDate => {
                 self.remember(&zone, new);
                 None
@@ -456,6 +463,22 @@ pub fn merge(existing: &str, fresh: &str, base: &ExportBase) -> Result<Merged, L
         modified: zones.modified,
         legacy: false,
     })
+}
+
+/// Current text of `zone` (`block:<name>` or `key:<key>`) in `doc`, `None`
+/// when the file has no such zone.
+pub fn zone_text(doc: &str, zone: &str) -> Option<String> {
+    let doc = doc.replace("\r\n", "\n");
+    let (front, body) = split_front_matter(&doc)?;
+    if let Some(name) = zone.strip_prefix("block:") {
+        let (start, stop) = block_range(body, name)?;
+        return Some(body[start..stop].to_string());
+    }
+    let key = zone.strip_prefix("key:")?;
+    export_zones::parse_groups(&front)
+        .into_iter()
+        .find(|g| g.key.as_deref() == Some(key))
+        .map(|g| g.text())
 }
 
 /// Resolves a stored relative path under `folder`, refusing anything that
@@ -1346,6 +1369,40 @@ mod tests {
     // --- format 2 (ADR 0025) ---
 
     use crate::md_format::{self, DocInput, Line};
+
+    #[test]
+    fn zone_text_reads_a_block_and_a_key_group() {
+        let doc = "---\ntitle: T\ntags:\n  - a\n  - b\n---\n\n<!-- mynota:begin notes -->\nhello\n<!-- mynota:end notes -->\n";
+        assert_eq!(zone_text(doc, "block:notes").as_deref(), Some("\nhello\n"));
+        assert_eq!(
+            zone_text(doc, "key:tags").as_deref(),
+            Some("tags:\n  - a\n  - b")
+        );
+        assert_eq!(zone_text(doc, "key:nope"), None);
+        assert_eq!(zone_text(doc, "block:nope"), None);
+    }
+
+    #[test]
+    fn a_calculated_key_edited_in_the_kb_is_recomputed() {
+        let base = ExportBase::new();
+        let fresh = "---\ntitle: T\nduration: 00:10:00\nspeakers:\n  - Me\nstatus: x\nmynota_id: 1\nmynota_format: 2\n---\n\n<!-- mynota:begin notes -->\n<!-- mynota:end notes -->\n";
+        let first = merge(fresh, fresh, &base).expect("first");
+        let edited = fresh
+            .replace("00:10:00", "99:99:99")
+            .replace("  - Me\n", "  - Moi\n  - Zed\n")
+            .replace("title: T", "title: Changed");
+        let second = merge(&edited, fresh, &first.base).expect("second");
+        assert!(
+            second.text.contains("duration: 00:10:00"),
+            "{}",
+            second.text
+        );
+        assert!(second.text.contains("  - Me\n"), "{}", second.text);
+        assert!(!second.text.contains("Zed"), "{}", second.text);
+        // A key the KB may edit is still left alone.
+        assert!(second.text.contains("title: Changed"), "{}", second.text);
+        assert_eq!(second.modified, vec!["key:title"]);
+    }
 
     fn v2(summary: &str, notes: &str, audio: bool) -> String {
         md_format::render(&DocInput {
