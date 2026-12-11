@@ -102,6 +102,13 @@ pub struct Meeting {
     /// `meeting.json` files loading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export_path: Option<String>,
+    /// Fingerprint of what the app wrote last in each zone of the exported
+    /// file (`block:summary`, `key:status`, ...). A zone that no longer
+    /// matches was edited elsewhere (the knowledge base) and is never
+    /// rewritten. Empty for files exported before this existed.
+    /// `#[serde(default)]` keeps older `meeting.json` files loading.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub export_base: BTreeMap<String, String>,
     /// Whether the audio files were removed to free disk space (ADR 0022).
     /// The transcript, summaries, notes and export are kept; re-transcribing
     /// or detecting speakers is no longer possible. `#[serde(default)]` keeps
@@ -161,6 +168,7 @@ impl Meeting {
             position: None,
             speaker_names: BTreeMap::new(),
             export_path: None,
+            export_base: BTreeMap::new(),
             audio_purged: false,
             audio_language: None,
             expected_speakers: None,
@@ -183,6 +191,14 @@ impl Meeting {
     pub fn with_export_path(&self, export_path: Option<String>) -> Self {
         Self {
             export_path,
+            ..self.clone()
+        }
+    }
+
+    /// Returns a copy of this meeting with the export fingerprints replaced.
+    pub fn with_export_base(&self, export_base: BTreeMap<String, String>) -> Self {
+        Self {
+            export_base,
             ..self.clone()
         }
     }
@@ -391,5 +407,23 @@ mod tests {
 
         assert!(json.get("audio_language").is_none());
         assert!(json.get("expected_speakers").is_none());
+    }
+
+    #[test]
+    fn export_fingerprints_round_trip_and_are_omitted_when_empty() {
+        let plain = serde_json::to_value(Meeting::new("Plain")).expect("serialize");
+        assert!(plain.get("export_base").is_none());
+
+        let mut base = BTreeMap::new();
+        base.insert("block:summary".to_string(), "0123456789abcdef".to_string());
+        let meeting = Meeting::new("Exported").with_export_base(base.clone());
+        let json = serde_json::to_value(&meeting).expect("serialize");
+        let loaded: Meeting = serde_json::from_value(json).expect("deserialize");
+        assert_eq!(loaded.export_base, base);
+
+        let mut older = serde_json::to_value(&meeting).expect("serialize");
+        older.as_object_mut().expect("object").remove("export_base");
+        let loaded: Meeting = serde_json::from_value(older).expect("older file");
+        assert!(loaded.export_base.is_empty());
     }
 }
