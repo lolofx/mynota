@@ -74,9 +74,16 @@ pub async fn summarize_meeting(
     template: String,
     language: Option<String>,
     instructions: Option<SummarizeInstructionsDto>,
+    confirm_overwrite: Option<bool>,
 ) -> Result<SummaryDto, AppError> {
     let id = parse_meeting_id(&meeting_id)?;
     let state = app.state::<AppState>();
+    crate::md_import::guard_overwrite(
+        state.store.as_ref(),
+        id,
+        &[crate::md_sync::summary_zone(&template)],
+        confirm_overwrite.unwrap_or(false),
+    )?;
     guard_summary_vs_import(state.import_busy())?;
     let _guard = state.summarization_guard()?;
     let (language_code, _) = resolve(language.as_deref());
@@ -500,15 +507,18 @@ fn summarize_and_persist(
     let path = state
         .store
         .save_summary(id, template_name, language_code, &markdown)?;
-    let updated = meeting.with_summary(SummaryRef {
-        template: template_name.to_owned(),
-        created_at,
-        path,
-        language: language_code.to_string(),
-        // A freshly generated summary is never stale — clears the flag if
-        // an earlier ref for this (template, language) pair had it set.
-        stale: false,
-    });
+    let updated = meeting
+        .with_summary(SummaryRef {
+            template: template_name.to_owned(),
+            created_at,
+            path,
+            language: language_code.to_string(),
+            // A freshly generated summary is never stale — clears the flag if
+            // an earlier ref for this (template, language) pair had it set.
+            stale: false,
+        })
+        // The app now wrote this zone: it is no longer the file's.
+        .with_file_edited(&crate::md_sync::summary_zone(template_name), false);
     state.store.save(&updated)?;
     crate::auto_export::after_save(state.store.as_ref(), id);
 

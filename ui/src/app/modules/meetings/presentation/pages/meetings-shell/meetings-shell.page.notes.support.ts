@@ -38,8 +38,10 @@ export function createNotesControls(facade: MeetingsFacade, recordingElapsedSec:
   const selected = computed(() => selection.selectedMeeting?.() ?? null);
   const playbackSec = signal(0);
 
+  // By id, not by object: a reload of the same meeting must not reset the notes being typed.
+  const selectedId = computed(() => selected()?.id ?? null);
   effect(() => {
-    const id = selected()?.id ?? null;
+    const id = selectedId();
     untracked(() => void notes?.load(id));
   });
 

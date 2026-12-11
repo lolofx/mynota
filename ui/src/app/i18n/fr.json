@@ -608,5 +608,21 @@
     "importedCount": "{{count}} résumés importés.",
     "missing": "Non fournis : {{names}}.",
     "ignored": "Sans onglet correspondant : {{names}}."
+  },
+  "overwriteConfirm": {
+    "title": "Remplacer ce qui a été corrigé dans le fichier ?",
+    "transcriptBody": "Le transcript a été corrigé dans le fichier .md : ces corrections seront remplacées.",
+    "summaryBody": "Le résumé a été corrigé dans le fichier .md : ces corrections seront remplacées.",
+    "cancel": "Garder la version du fichier",
+    "confirm": "Remplacer"
+  },
+  "exportGate": {
+    "title": "Choisissez un dossier d'export",
+    "body": "Mynota garde chaque réunion sous forme de fichier Markdown dans un dossier de votre choix. Choisissez-le avant d'enregistrer ou d'ouvrir vos réunions.",
+    "choose": "Choisir un dossier…",
+    "progressTitle": "Export de vos réunions",
+    "count": "{{done}} / {{total}} réunions exportées",
+    "failed": "{{count}} réunion(s) n'ont pas pu être exportées :",
+    "close": "Fermer"
   }
 }

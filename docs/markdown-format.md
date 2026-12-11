@@ -93,3 +93,19 @@ The first four summary blocks and `notes` are always written, empty when there i
 ## Files written by earlier versions (format 1)
 
 A file without `mynota_format` has the blocks `transcript`, `summary` and `notes`. When Mynota rewrites it, it moves it to format 2 only if nothing is lost: no text outside the markers, and each block still as Mynota wrote it. Front matter keys of the KB are kept. Otherwise the file is left exactly as it is, and the meeting shows that its file is in the old format.
+
+## How Mynota reads the file back
+
+The app displays a meeting from its file. It reads the file when the meeting is opened, when the window gets the focus and before each write (`md_sync.rs`, `md_import.rs`). It does not watch the folder. For each zone that changed since Mynota last wrote it:
+
+- `title`, `date`, `language`: taken as written. `status`: `archived` archives the meeting, `to-summarize` or `summarized` unarchives it, any other value is yours and stays. `tags`: read on every pass.
+- `duration`, `speakers`, `sources`: computed by Mynota. An edit is ignored and the computed value written back.
+- `summary:<model>`, `pasted:<n>`, `notes`: the block content replaces the stored one. A block emptied removes the summary or pasted summary. A first line `## ...` that is not the expected English title is kept as content.
+- `transcript:audio`: each line is matched to a stored segment by its timestamp (to the second), then by order among segments sharing it. A changed text updates the segment (the text the model produced stays in the app); a changed name moves the line to the speaker shown under that name, or creates one; a deleted line removes the segment; a new timestamped line creates one. The audio hints of changed lines are dropped.
+- While a recording is running, only `notes` is read.
+- Notes typed in the app and not written yet win over the file's notes: the zone is shown as modified and left alone.
+- A format 1 file is not read.
+
+Re-transcribing, detecting speakers or regenerating a summary replaces what you wrote in the file: the app asks first.
+
+The export folder is required. The first time one is chosen, every existing meeting is exported once (progress shown).

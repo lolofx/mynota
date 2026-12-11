@@ -22,6 +22,7 @@ export class TauriSummarizerAdapter extends SummarizerPort {
     template: SummaryTemplate,
     language?: string,
     instructions?: SummaryInstructionsDraft,
+    confirmOverwrite?: boolean,
   ): Promise<Summary> {
     const dto = await invokeCommand('summarize_meeting', {
       meetingId: id,
@@ -41,6 +42,7 @@ export class TauriSummarizerAdapter extends SummarizerPort {
             },
           }
         : {}),
+      ...(confirmOverwrite === true ? { confirmOverwrite } : {}),
     });
     return mapSummaryDtoToDomain(dto);
   }

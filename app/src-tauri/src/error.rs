@@ -65,6 +65,12 @@ pub enum AppError {
     #[error("storage location missing: {0}")]
     StorageMissing(String),
 
+    /// The action would replace zones that were last written in the exported
+    /// file (P3, plan Q16). The UI asks for confirmation and repeats the call
+    /// with `confirm_overwrite`.
+    #[error("edited in the exported file: {0:?}")]
+    EditedInFile(Vec<String>),
+
     /// The in-flight operation was cancelled by the user.
     #[error("cancelled")]
     Cancelled,
@@ -91,6 +97,7 @@ impl AppError {
             AppError::ModelsMissing(_) => "MODELS_MISSING",
             AppError::Path(_) => "PATH",
             AppError::StorageMissing(_) => "STORAGE_MISSING",
+            AppError::EditedInFile(_) => "EDITED_IN_FILE",
             AppError::Cancelled => "CANCELLED",
             AppError::Updater(_) => "UPDATER",
         }

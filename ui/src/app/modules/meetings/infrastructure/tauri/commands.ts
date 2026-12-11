@@ -97,6 +97,9 @@ export const COMMAND_NAMES = [
   'recreate_export',
   'unlink_export',
   'rescan_export_folder',
+  'sync_meeting_from_export',
+  'start_initial_export',
+  'initial_export_progress',
   'get_meeting_notes',
   'set_meeting_notes',
   'append_meeting_note',
@@ -225,6 +228,8 @@ export interface CommandSignatures extends HubCommandSignatures {
       readonly template: string;
       readonly language?: string;
       readonly instructions?: SummarizeInstructionsDto;
+      /** Replace a summary zone written in the exported file (P3, Q16). */
+      readonly confirmOverwrite?: boolean;
     };
     result: SummaryDto;
   };
@@ -254,12 +259,12 @@ export interface CommandSignatures extends HubCommandSignatures {
     result: MeetingDto;
   };
   readonly retranscribe_meeting: {
-    args: { readonly meetingId: string; readonly path?: string };
+    args: { readonly meetingId: string; readonly path?: string; readonly confirmOverwrite?: boolean };
     result: MeetingDto;
   };
   readonly cancel_import: { args: NoArgs; result: void };
   readonly diarize_meeting: {
-    args: { readonly meetingId: string };
+    args: { readonly meetingId: string; readonly confirmOverwrite?: boolean };
     result: MeetingDto;
   };
   readonly list_folders: { args: NoArgs; result: readonly FolderDto[] };
@@ -370,7 +375,7 @@ export interface CommandSignatures extends HubCommandSignatures {
     result: StorageLocationResultDto;
   };
   /** Export settings; `folder` is `null` while exporting is off. */
-  readonly get_export_prefs: { args: NoArgs; result: { readonly folder: string | null } };
+  readonly get_export_prefs: { args: NoArgs; result: { readonly folder: string | null; readonly initialExportDone?: boolean } };
   /** Sets the export folder, or turns exporting off with `null`. */
   readonly set_export_folder: { args: { readonly folder: string | null }; result: void };
   /** Exports one meeting into the configured folder now; resolves with the file path. */

@@ -10,7 +10,9 @@ import { SummarizerPort } from '../../core/ports/summarizer.port';
 export class SummarizeMeetingUseCase {
   private readonly summarizer = inject(SummarizerPort);
 
-  async summarize(id: MeetingId, template: SummaryTemplate, language?: string, instructions?: SummaryInstructionsDraft): Promise<Summary> {
-    return this.summarizer.summarize(id, template, language, instructions);
+  async summarize(id: MeetingId, template: SummaryTemplate, language?: string, instructions?: SummaryInstructionsDraft, confirmOverwrite?: boolean): Promise<Summary> {
+    return confirmOverwrite === true
+      ? this.summarizer.summarize(id, template, language, instructions, true)
+      : this.summarizer.summarize(id, template, language, instructions);
   }
 }

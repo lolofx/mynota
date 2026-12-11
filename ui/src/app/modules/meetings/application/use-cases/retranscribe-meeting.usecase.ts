@@ -7,7 +7,7 @@ import { AudioImportPort } from '../../core/ports/audio-import.port';
 export class RetranscribeMeetingUseCase {
   private readonly audioImport = inject(AudioImportPort);
 
-  async retranscribe(id: MeetingId, path?: string): Promise<Meeting> {
-    return this.audioImport.retranscribe(id, path);
+  async retranscribe(id: MeetingId, path?: string, confirmOverwrite?: boolean): Promise<Meeting> {
+    return confirmOverwrite === true ? this.audioImport.retranscribe(id, path, true) : this.audioImport.retranscribe(id, path);
   }
 }

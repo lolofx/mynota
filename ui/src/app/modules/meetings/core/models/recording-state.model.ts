@@ -19,6 +19,7 @@ export type MeetingsErrorCode =
   | 'MODELS_MISSING'
   | 'PATH'
   | 'UPDATER'
+  | 'EDITED_IN_FILE'
   | 'CANCELLED'
   | 'AUDIO_CHUNKS_DROPPED'
   | 'UNKNOWN';

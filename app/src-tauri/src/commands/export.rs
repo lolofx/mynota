@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use myna_stt::{Speaker, SpeakerRole, TranscriptSegment};
+use myna_stt::{Speaker, TranscriptSegment};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -17,6 +17,7 @@ use crate::domain::{ExternalSummary, Meeting, MeetingId, Summary};
 use crate::error::AppError;
 use crate::export_link::LinkState;
 use crate::md_format;
+use crate::md_sync::speaker_display_name;
 use crate::paths;
 use crate::state::AppState;
 use crate::store::MeetingStore;
@@ -63,14 +64,18 @@ pub async fn export_meeting(
 pub struct ExportPrefsDto {
     /// Absolute export folder, or `None` when exporting is off.
     pub folder: Option<String>,
+    /// Every meeting was exported once into this folder.
+    pub initial_export_done: bool,
 }
 
 /// Reads the export folder setting.
 #[tauri::command]
 pub fn get_export_prefs() -> Result<ExportPrefsDto, AppError> {
     let root = paths::data_root().map_err(|err| AppError::Path(err.to_string()))?;
+    let prefs = auto_export::load(&root);
     Ok(ExportPrefsDto {
-        folder: auto_export::load(&root).folder,
+        folder: prefs.folder,
+        initial_export_done: prefs.initial_done,
     })
 }
 
@@ -83,7 +88,16 @@ pub fn set_export_folder(folder: Option<String>) -> Result<(), AppError> {
         None | Some("") => None,
         Some(raw) => Some(auto_export::prepare_folder(raw)?),
     };
-    auto_export::save(&root, &auto_export::ExportPrefs { folder })
+    let before = auto_export::load(&root);
+    // A new folder starts empty: the initial export is due again.
+    let initial_done = before.folder == folder && before.initial_done;
+    auto_export::save(
+        &root,
+        &auto_export::ExportPrefs {
+            folder,
+            initial_done,
+        },
+    )
 }
 
 /// Exports one meeting into the configured folder right now and returns the
@@ -109,6 +123,61 @@ pub async fn export_meeting_to_folder(
             "export_meeting_to_folder worker thread panicked".to_string(),
         ))
     })
+}
+
+/// What a read of the exported file changed, as the UI shows it (P3).
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncDto {
+    /// The displayed meeting changed: the UI reloads it.
+    pub changed: bool,
+    /// Zones read from the file.
+    pub zones: Vec<String>,
+}
+
+/// Reads the exported file of a meeting into the app (on opening it and when
+/// the window gets the focus). While this meeting is being recorded only its
+/// notes come in.
+#[tauri::command]
+pub async fn sync_meeting_from_export(
+    app: AppHandle,
+    meeting_id: String,
+) -> Result<SyncDto, AppError> {
+    let id = parse_meeting_id(&meeting_id)?;
+    let state = app.state::<AppState>();
+    let recording = crate::commands::recording::lock_session(&state)?
+        .as_ref()
+        .is_some_and(|s| s.meeting_id == id);
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = auto_export::sync_from_file(store.as_ref(), id, recording)?;
+        Ok(SyncDto {
+            changed: report.changed(),
+            zones: report.imported,
+        })
+    })
+    .await
+    .unwrap_or_else(|_| {
+        Err(AppError::Store(
+            "sync_meeting_from_export worker thread panicked".to_string(),
+        ))
+    })
+}
+
+/// Starts the one-time export of every existing meeting (Q15).
+#[tauri::command]
+pub fn start_initial_export(app: AppHandle) -> Result<(), AppError> {
+    let state = app.state::<AppState>();
+    let active = crate::commands::recording::lock_session(&state)?
+        .as_ref()
+        .map(|s| s.meeting_id);
+    crate::initial_export::start(state.store.clone(), active)
+}
+
+/// Progress of the initial export, polled by the UI.
+#[tauri::command]
+pub fn initial_export_progress() -> crate::initial_export::Progress {
+    crate::initial_export::progress()
 }
 
 /// Where a meeting's exported file stands, as the UI shows it (ADR 0022).
@@ -169,6 +238,7 @@ pub async fn get_export_link(
             path: None,
             unmarked: false,
             modified: Vec::new(),
+            legacy: false,
         });
     }
     on_export_worker(&app, "get_export_link", move |store, folder| {
@@ -186,6 +256,7 @@ pub async fn get_export_link(
             path: path.map(|p| p.display().to_string()),
             unmarked: health.unmarked,
             modified: health.modified,
+            legacy: health.legacy,
         })
     })
     .await
@@ -521,31 +592,6 @@ fn group_by_speaker(segments: &[TranscriptSegment]) -> Vec<(Speaker, Vec<&Transc
         }
     }
     groups
-}
-
-/// The display name for a speaker block header, or `None` when the
-/// speaker's role is [`SpeakerRole::Unknown`] — in which case the caller
-/// must emit no header at all, which is what keeps a legacy (pre-speaker)
-/// meeting's export byte-identical to its pre-change output.
-///
-/// A label with an entry in `names` (keyed by its flat form, e.g.
-/// `"others:1"`) renders under that user-assigned display name instead of
-/// its role-derived label. Grouping by [`Speaker`] happens before this is
-/// called (see [`group_by_speaker`]), so two distinct labels sharing a
-/// display name still render as separate blocks — only the header text
-/// changes here, never the grouping.
-fn speaker_display_name(speaker: &Speaker, names: &BTreeMap<String, String>) -> Option<String> {
-    if let Some(name) = names.get(speaker.as_str()) {
-        return Some(name.clone());
-    }
-    match speaker.role() {
-        SpeakerRole::Unknown => None,
-        SpeakerRole::Me => Some("Me".to_string()),
-        SpeakerRole::Others => Some(match speaker.sub_id() {
-            Some(id) => format!("Others {id}"),
-            None => "Others".to_string(),
-        }),
-    }
 }
 
 /// The shape written by [`ExportFormat::Json`]: the raw meeting plus its
