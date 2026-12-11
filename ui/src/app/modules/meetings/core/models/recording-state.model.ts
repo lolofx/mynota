@@ -20,6 +20,7 @@ export type MeetingsErrorCode =
   | 'PATH'
   | 'STORAGE_OUT_OF_SCOPE'
   | 'UPDATER'
+  | 'EDITED_IN_FILE'
   | 'CANCELLED'
   | 'AUDIO_CHUNKS_DROPPED'
   | 'UNKNOWN';

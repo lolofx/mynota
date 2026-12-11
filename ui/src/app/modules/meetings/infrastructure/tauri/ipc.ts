@@ -30,6 +30,7 @@ const KNOWN_ERROR_CODES: readonly MeetingsErrorCode[] = [
   'PATH',
   'STORAGE_OUT_OF_SCOPE',
   'UPDATER',
+  'EDITED_IN_FILE',
 ];
 
 interface RawErrorEnvelope {

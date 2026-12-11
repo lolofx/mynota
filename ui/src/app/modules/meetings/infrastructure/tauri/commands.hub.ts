@@ -15,6 +15,23 @@ export interface HubCommandSignatures {
       readonly legacy: boolean;
     };
   };
+  /** Reads the linked .md and updates the meeting from it (P3); `changed` is false when nothing differed. */
+  readonly sync_meeting_from_export: {
+    args: { readonly meetingId: string };
+    result: { readonly changed: boolean; readonly zones: readonly string[] };
+  };
+  /** Exports every meeting once the folder is chosen (P3); follow it with `initial_export_progress`. */
+  readonly start_initial_export: { args: NoArgs; result: void };
+  readonly initial_export_progress: {
+    args: NoArgs;
+    result: {
+      readonly running: boolean;
+      readonly total: number;
+      readonly done: number;
+      readonly failed: readonly { readonly title: string; readonly message: string }[];
+      readonly finished: boolean;
+    };
+  };
   /** Makes the meeting adopt a Markdown file chosen inside the export folder. */
   readonly relink_export: { args: { readonly meetingId: string; readonly file: string }; result: void };
   /** Writes a fresh file for the meeting and links it; resolves with its path. */

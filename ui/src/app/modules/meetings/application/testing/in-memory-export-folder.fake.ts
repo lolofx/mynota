@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import type { ExportLink } from '../../core/ports/export-folder.port';
+import type { ExportLink, ExportSyncResult, InitialExportProgress } from '../../core/ports/export-folder.port';
 import { ExportFolderPort } from '../../core/ports/export-folder.port';
 
 /** In-memory ExportFolderPort implementation for specs. */
@@ -68,6 +68,41 @@ export class InMemoryExportFolderFake extends ExportFolderPort {
   override async rescan(): Promise<number> {
     this.linkCalls.push('rescan');
     return 0;
+  }
+
+  /** Result `syncFromExport` returns next; meeting ids passed to it are recorded in `synced`. */
+  syncResult: ExportSyncResult = { changed: false, zones: [] };
+  readonly synced: string[] = [];
+  /** Whether the first export of every meeting is already done. */
+  initialDone = true;
+  /** Number of `startInitialExport` calls. */
+  initialStarts = 0;
+  /** What `initialExportProgress` returns. */
+  progress: InitialExportProgress = { running: false, total: 0, done: 0, failed: [], finished: true };
+
+  override async syncFromExport(meetingId: string): Promise<ExportSyncResult> {
+    this.synced.push(meetingId);
+    if (this.failSync) {
+      throw new Error('sync failed');
+    }
+    return this.syncResult;
+  }
+
+  override async initialExportDone(): Promise<boolean> {
+    return this.initialDone;
+  }
+
+  override async startInitialExport(): Promise<void> {
+    this.initialStarts += 1;
+  }
+
+  /** Successive progress readings; once empty, `progress` is returned. */
+  readonly progressQueue: InitialExportProgress[] = [];
+  /** When true, `syncFromExport` rejects. */
+  failSync = false;
+
+  override async initialExportProgress(): Promise<InitialExportProgress> {
+    return this.progressQueue.shift() ?? this.progress;
   }
 
   /** Test helper: replace the stored folder. */

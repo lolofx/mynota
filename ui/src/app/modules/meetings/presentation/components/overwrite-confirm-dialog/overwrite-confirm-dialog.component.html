@@ -1,0 +1,12 @@
+@if (kind(); as current) {
+  <div class="overwrite-backdrop">
+    <div class="overwrite-dialog" role="alertdialog" aria-modal="true" aria-labelledby="overwrite-title" aria-describedby="overwrite-body">
+      <h2 id="overwrite-title">{{ 'overwriteConfirm.title' | transloco }}</h2>
+      <p id="overwrite-body">{{ (current === 'transcript' ? 'overwriteConfirm.transcriptBody' : 'overwriteConfirm.summaryBody') | transloco }}</p>
+      <div class="actions">
+        <button type="button" class="cancel" (click)="cancelled.emit()">{{ 'overwriteConfirm.cancel' | transloco }}</button>
+        <button type="button" class="confirm" (click)="confirmed.emit()">{{ 'overwriteConfirm.confirm' | transloco }}</button>
+      </div>
+    </div>
+  </div>
+}

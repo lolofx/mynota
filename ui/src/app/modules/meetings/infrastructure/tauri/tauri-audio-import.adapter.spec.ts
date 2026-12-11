@@ -123,4 +123,24 @@ describe('TauriAudioImportAdapter', () => {
       { meetingId: toMeetingId('m-1'), phase: 'transcribing', processedSec: 30, totalSec: 60 },
     ]);
   });
+
+  it('retranscribe() and diarize() send confirmOverwrite only when it is true', async () => {
+    const received: unknown[] = [];
+    installTauriInternalsStub((cmd, args) => {
+      received.push([cmd, args]);
+      return MEETING_DTO;
+    });
+
+    await adapter.retranscribe(toMeetingId('m-1'), undefined, false);
+    await adapter.retranscribe(toMeetingId('m-1'), undefined, true);
+    await adapter.diarize(toMeetingId('m-1'));
+    await adapter.diarize(toMeetingId('m-1'), true);
+
+    expect(received).toEqual([
+      ['retranscribe_meeting', { meetingId: 'm-1' }],
+      ['retranscribe_meeting', { meetingId: 'm-1', confirmOverwrite: true }],
+      ['diarize_meeting', { meetingId: 'm-1' }],
+      ['diarize_meeting', { meetingId: 'm-1', confirmOverwrite: true }],
+    ]);
+  });
 });

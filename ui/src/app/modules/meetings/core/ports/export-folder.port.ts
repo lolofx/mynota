@@ -13,6 +13,21 @@ export interface ExportLink {
   readonly legacy?: boolean;
 }
 
+/** Outcome of reading the exported file back into a meeting. */
+export interface ExportSyncResult {
+  readonly changed: boolean;
+  readonly zones: readonly string[];
+}
+
+/** Progress of the one-off export of every meeting, polled. */
+export interface InitialExportProgress {
+  readonly running: boolean;
+  readonly total: number;
+  readonly done: number;
+  readonly failed: readonly { readonly title: string; readonly message: string }[];
+  readonly finished: boolean;
+}
+
 /**
  * The folder every meeting is exported to as one Markdown file (PRD R5).
  * Maps onto the Rust commands get_export_prefs, set_export_folder and
@@ -40,4 +55,11 @@ export abstract class ExportFolderPort {
   abstract unlink(meetingId: string): Promise<void>;
   /** Scans the folder for moved files and resolves with the number of meetings relinked. */
   abstract rescan(): Promise<number>;
+  /** Reads the meeting's .md back into the meeting; `changed` is false when nothing differed. */
+  abstract syncFromExport(meetingId: string): Promise<ExportSyncResult>;
+  /** Whether every meeting was already exported into the current folder. */
+  abstract initialExportDone(): Promise<boolean>;
+  /** Starts exporting every meeting; follow it with `initialExportProgress`. */
+  abstract startInitialExport(): Promise<void>;
+  abstract initialExportProgress(): Promise<InitialExportProgress>;
 }

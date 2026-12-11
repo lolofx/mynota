@@ -7,14 +7,13 @@ import type { FileDialogFilter, FileDialogPort } from '../../core/ports/file-dia
 import type { MeetingExportFormat } from '../../core/ports/meeting-repository.port';
 import type { CancelImportUseCase } from '../use-cases/cancel-import.usecase';
 import type { CancelSummarizationUseCase } from '../use-cases/cancel-summarization.usecase';
-import type { DiarizeMeetingUseCase } from '../use-cases/diarize-meeting.usecase';
+import { OverwriteConfirmation } from './overwrite-confirmation';
 import type { DeleteSummaryUseCase } from '../use-cases/delete-summary.usecase';
 import type { EditSummaryUseCase } from '../use-cases/edit-summary.usecase';
 import type { ExportMeetingUseCase } from '../use-cases/export-meeting.usecase';
 import type { GetSummaryUseCase } from '../use-cases/get-summary.usecase';
 import type { ImportAudioUseCase } from '../use-cases/import-audio.usecase';
 import type { PlaceMeetingUseCase } from '../use-cases/place-meeting.usecase';
-import type { RetranscribeMeetingUseCase } from '../use-cases/retranscribe-meeting.usecase';
 import type { SetSummaryGuidelinesUseCase } from '../use-cases/set-summary-guidelines.usecase';
 import type { SummarizeMeetingUseCase } from '../use-cases/summarize-meeting.usecase';
 import type { MeetingsErrorInfo, MeetingsStore } from '../stores/meetings.store';
@@ -28,7 +27,7 @@ export const EXPORT_EXTENSIONS: Readonly<Record<MeetingExportFormat, string>> = 
 };
 
 /** Filter offered by the open dialog for both `importAudio` and a `replaceAudio` re-transcribe. */
-const AUDIO_IMPORT_FILTERS: readonly FileDialogFilter[] = [{ name: 'Audio', extensions: ['wav'] }];
+export const AUDIO_IMPORT_FILTERS: readonly FileDialogFilter[] = [{ name: 'Audio', extensions: ['wav'] }];
 
 /**
  * Interval, in milliseconds, between `DevicesFacade`'s background device
@@ -128,73 +127,6 @@ export async function runImportAudio(
   }
 }
 
-/**
- * Re-runs transcription for an already-imported/recorded meeting. When
- * `replaceAudio` is true, the user picks a new source file first — a
- * cancelled dialog is a silent no-op, mirroring `runImportAudio`. Never
- * optimistic: the store only ever reflects the meeting the backend actually
- * persisted.
- */
-export async function runRetranscribeMeeting(
-  store: MeetingsStore,
-  fileDialog: FileDialogPort,
-  retranscribeMeetingUseCase: RetranscribeMeetingUseCase,
-  id: MeetingId,
-  replaceAudio: boolean,
-): Promise<void> {
-  let path: string | undefined;
-  if (replaceAudio) {
-    const dest = await fileDialog.open(AUDIO_IMPORT_FILTERS);
-    if (dest === null) {
-      return;
-    }
-    path = dest;
-  }
-  store.resetLiveTranscript();
-  store.setImporting(true);
-  try {
-    store.updateMeeting(await retranscribeMeetingUseCase.retranscribe(id, path));
-    store.clearError();
-  } catch (caught) {
-    const errorInfo = toErrorInfo(caught);
-    if (errorInfo.code !== 'CANCELLED') {
-      store.setError(errorInfo);
-    }
-  } finally {
-    store.setImporting(false);
-    store.resetImport();
-  }
-}
-
-/**
- * Runs speaker detection over `id`'s system-audio track. Shares the exact
- * same `IMPORTING`/`resetImport` store slots `runRetranscribeMeeting` does
- * — the backend's `guard_import` treats diarize/import/re-transcribe as one
- * mutually-exclusive resource (all three load models and contend for the
- * same CPU cores), so the UI must disable the same controls while any one
- * of them runs. Never optimistic: the store only ever reflects the meeting
- * the backend actually persisted.
- */
-export async function runDiarizeMeeting(
-  store: MeetingsStore,
-  diarizeMeetingUseCase: DiarizeMeetingUseCase,
-  id: MeetingId,
-): Promise<void> {
-  store.setImporting(true);
-  try {
-    store.updateMeeting(await diarizeMeetingUseCase.diarize(id));
-    store.clearError();
-  } catch (caught) {
-    const errorInfo = toErrorInfo(caught);
-    if (errorInfo.code !== 'CANCELLED') {
-      store.setError(errorInfo);
-    }
-  } finally {
-    store.setImporting(false);
-    store.resetImport();
-  }
-}
-
 /** Cancels an in-flight import/re-transcribe; always clears `importing`, even on failure. */
 export async function runCancelImport(store: MeetingsStore, cancelImportUseCase: CancelImportUseCase): Promise<void> {
   try {
@@ -221,6 +153,8 @@ export async function runSummarizeMeeting(
   summarizeMeetingUseCase: SummarizeMeetingUseCase,
   id: MeetingId,
   template: SummaryTemplate,
+  overwrite?: OverwriteConfirmation,
+  confirmed = false,
 ): Promise<void> {
   const language = store.selectedSummaryLanguage();
   // Read AT CALL TIME: edits made after generation starts must not leak into
@@ -231,7 +165,7 @@ export async function runSummarizeMeeting(
   try {
     store.resetSummaryStream();
     store.setSummarizingKey({ template: template.name, language });
-    const summary = await summarizeMeetingUseCase.summarize(id, template, language, instructions);
+    const summary = await summarizeMeetingUseCase.summarize(id, template, language, instructions, confirmed);
     const current = store.selectedMeeting();
     if (current && current.id === id) {
       store.setSelectedMeeting(withSummary(current, summary));
@@ -239,7 +173,9 @@ export async function runSummarizeMeeting(
     store.setSummaryCacheResult(id, summary.template, summary.language, summary);
     store.clearError();
   } catch (caught) {
-    if (!(caught instanceof MeetingsError && caught.code === 'LLM' && /cancelled/i.test(caught.message))) {
+    if (overwrite && OverwriteConfirmation.isEditedInFile(caught)) {
+      overwrite.ask('summary', () => runSummarizeMeeting(store, summarizeMeetingUseCase, id, template, overwrite, true));
+    } else if (!(caught instanceof MeetingsError && caught.code === 'LLM' && /cancelled/i.test(caught.message))) {
       store.setError(toErrorInfo(caught));
     }
   } finally {

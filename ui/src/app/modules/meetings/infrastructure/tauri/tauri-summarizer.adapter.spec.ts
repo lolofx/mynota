@@ -36,6 +36,23 @@ describe('TauriSummarizerAdapter', () => {
     expect(summary.language).toBe('fr');
   });
 
+  it('summarize() sends confirmOverwrite only when it is true', async () => {
+    const received: unknown[] = [];
+    installTauriInternalsStub((_cmd, args) => {
+      received.push(args);
+      return { template: 'notes', markdown: 'x', createdAt: '2026-01-15T10:00:00Z', language: 'en' };
+    });
+    const template = { name: 'notes', description: 'd', prompt: 'p' };
+
+    await adapter.summarize(toMeetingId('m-1'), template, 'en', undefined, false);
+    await adapter.summarize(toMeetingId('m-1'), template, 'en', undefined, true);
+
+    expect(received).toEqual([
+      { meetingId: 'm-1', template: 'notes', language: 'en' },
+      { meetingId: 'm-1', template: 'notes', language: 'en', confirmOverwrite: true },
+    ]);
+  });
+
   it('summarize() omits language from the invoke args when not given', async () => {
     let receivedArgs: unknown;
     installTauriInternalsStub((_cmd, args) => {
