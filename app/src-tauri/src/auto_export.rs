@@ -19,6 +19,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::classement;
 use crate::commands::export::{render_contract, to_local};
 use crate::domain::{Meeting, MeetingId};
 use crate::error::AppError;
@@ -160,28 +161,50 @@ pub fn export_to_folder(
     folder: &Path,
 ) -> Result<PathBuf, AppError> {
     let _guard = EXPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    export_locked(store, id, folder, true)
+}
+
+/// Body of [`export_to_folder`], with [`EXPORT_LOCK`] held. When the file sits
+/// in another folder than the meeting says (the knowledge base moved it), the
+/// location is updated and the file written once more so its `category` and
+/// `series` keys follow.
+fn export_locked(
+    store: &dyn MeetingStore,
+    id: MeetingId,
+    folder: &Path,
+    again: bool,
+) -> Result<PathBuf, AppError> {
     // The file is the data: read what the knowledge base changed first, so
     // the write below starts from it (P3).
     if let Err(err) = crate::md_import::sync_locked(store, id, folder, false) {
         eprintln!("myna-app: reading the export before writing failed: {err}");
     }
     let (meeting, markdown) = render_contract(store, id)?;
+    let target = classement::Location::new(meeting.category.as_deref(), meeting.series.as_deref())
+        .file(&file_name(&meeting));
+    classement::check_length(folder, &target).map_err(AppError::Path)?;
     let outcome = export_link::write_export(
         folder,
         meeting.export_path.as_deref(),
         &meeting.id.to_string(),
-        &file_name(&meeting),
+        &target,
         &markdown,
         &meeting.export_base,
     )?;
     let moved = meeting.export_path.as_deref() != Some(outcome.relative.as_str());
-    if moved || meeting.export_base != outcome.base {
+    let located = classement::location_of(&outcome.relative);
+    let relocated = located.category != meeting.category || located.series != meeting.series;
+    if moved || relocated || meeting.export_base != outcome.base {
         store.save(
             &store
                 .get(id)?
                 .with_export_path(Some(outcome.relative.clone()))
-                .with_export_base(outcome.base),
+                .with_export_base(outcome.base)
+                .with_location(located.category, located.series),
         )?;
+    }
+    if relocated && again {
+        return export_locked(store, id, folder, false);
     }
     Ok(folder.join(outcome.relative))
 }

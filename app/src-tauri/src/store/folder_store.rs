@@ -132,7 +132,7 @@ impl FolderStore for FsFolderStore {
         Ok(folders)
     }
 
-    fn create(&self, name: &str) -> Result<Folder, AppError> {
+    fn create_in(&self, name: &str, parent: Option<FolderId>) -> Result<Folder, AppError> {
         let mut folders = self.read_all()?;
         if folders.len() >= MAX_FOLDERS {
             return Err(AppError::Store(format!(
@@ -140,7 +140,7 @@ impl FolderStore for FsFolderStore {
             )));
         }
         let position = folders.len() as u32;
-        let folder = Folder::new(name, position);
+        let folder = Folder::new(name, position).with_parent(parent);
         folders.push(folder.clone());
         self.write_all(&folders)?;
         Ok(folder)

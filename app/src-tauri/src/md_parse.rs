@@ -402,6 +402,7 @@ mod tests {
                     text: "Note: ambigu".into(),
                 },
             ],
+            ..DocInput::default()
         }
     }
 
