@@ -1,9 +1,11 @@
 <section class="pasted-summaries">
-  <button type="button" class="toggle" [attr.aria-expanded]="open()" (click)="toggle()">
-    <span aria-hidden="true">{{ open() ? '▾' : '▸' }}</span>
-    {{ 'pasted.title' | transloco }} ({{ items().length }})
-  </button>
-  @if (open()) {
+  @if (!embedded()) {
+    <button type="button" class="toggle" [attr.aria-expanded]="open()" (click)="toggle()">
+      <span aria-hidden="true">{{ open() ? '▾' : '▸' }}</span>
+      {{ 'pasted.title' | transloco }} ({{ items().length }})
+    </button>
+  }
+  @if (shown()) {
     @for (entry of rendered(); track entry.item.id) {
       <details class="item">
         <summary>

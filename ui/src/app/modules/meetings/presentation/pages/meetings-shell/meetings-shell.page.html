@@ -148,6 +148,10 @@
           [diarizing]="diarizing()"
           [transcriptUndoLabel]="transcriptUndoLabel()"
           [speakerUndoLabel]="speakerUndoLabel()"
+          [showNotesTab]="notes.visible()"
+          [showPastedTab]="pasted.visible()"
+          [showCombined]="combined.visible()"
+          [openNotesRequest]="newMeeting.openNotesRequest()"
           [summaryGuidelines]="facade.summaryGuidelines()"
           [summaryInstructionDrafts]="summaryInstructions.drafts()"
           (playbackTimeChanged)="notes.onPlaybackTime($event)"
@@ -186,9 +190,11 @@
           (cancelImportRequested)="onCancelImportRequested()"
           (diarizeRequested)="onDiarizeRequested()"
           (summaryInstructionDraftChanged)="summaryInstructions.onDraftChanged($event)"
-        />
+        >
         @if (combined.visible()) {
           <app-combined-report
+            slot="combined"
+            [embedded]="true"
             [templates]="combined.options()"
             [selected]="combined.selected()"
             [working]="combined.working()"
@@ -204,6 +210,8 @@
         }
         @if (pasted.visible()) {
           <app-pasted-summaries
+            slot="pasted"
+            [embedded]="true"
             [items]="pasted.items()"
             [working]="pasted.working()"
             [error]="pasted.error()"
@@ -213,15 +221,17 @@
         }
         @if (notes.visible()) {
           <app-notes-panel
+            slot="notes"
+            [embedded]="true"
             [text]="notes.text()"
             [clockSec]="notes.clockSec()"
             [saving]="notes.saving()"
             [error]="notes.error()"
-            [openRequest]="newMeeting.openNotesRequest()"
             (textChanged)="notes.onTextChanged($event)"
             (noteAdded)="notes.onNoteAdded($event)"
           />
         }
+        </app-meeting-detail-pane>
       </div>
     </app-sidebar-splitter>
   </div>

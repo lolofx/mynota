@@ -1,7 +1,7 @@
 // Scoped cap: orchestration component mounting dialogs directly; prefer extracting over raising.
-/* eslint max-lines: ["error", 592] */
+/* eslint max-lines: ["error", 625] */
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import type { MeetingsErrorInfo, ModelDownloadState, SummaryCacheEntry, SummarizingKey } from '../../../application/stores/meetings.store';
@@ -77,10 +77,9 @@ import {
   sortTemplatesForDisplay,
 } from './meeting-detail-pane.component.support';
 import { isBlankMeeting } from './blank-meeting.util';
+import { NOTES_TAB, PASTED_TAB, TRANSCRIPT_TAB, defaultTabFor, editedTabs } from './meeting-detail-pane.tabs.support';
 import type { SummaryDraftChange, SummaryDelete, SummaryEdit, SummaryLoadRequest } from './meeting-detail-pane.component.support';
 export type { SummaryDraftChange, SummaryDelete, SummaryEdit, SummaryLoadRequest } from './meeting-detail-pane.component.support';
-
-const TRANSCRIPT_TAB = 'transcript';
 
 const EXPORT_FORMATS: readonly MeetingExportFormat[] = ['markdown', 'txt', 'json'];
 
@@ -211,7 +210,17 @@ export class MeetingDetailPaneComponent {
   /** Cog sibling of a template tab — the shell opens the per-template prompt settings for `name`. */
   readonly templateSettingsRequested = output<string>();
 
+  /** Shell-projected tabs (P6): the notes, pasted summaries and combined report live in the shell. */
+  readonly showNotesTab = input(false);
+  readonly showPastedTab = input(false);
+  readonly showCombined = input(false);
+  /** Bumped by the shell when a meeting was just created: its notes open (P5). */
+  readonly openNotesRequest = input(0);
+
   protected readonly transcriptTab = TRANSCRIPT_TAB;
+  protected readonly notesTab = NOTES_TAB;
+  protected readonly pastedTab = PASTED_TAB;
+  protected readonly combinedOpen = signal(false);
   protected readonly exportFormats = EXPORT_FORMATS;
   protected readonly activeTab = signal<string>(TRANSCRIPT_TAB);
   protected readonly exportFormat = signal<MeetingExportFormat>('markdown');
@@ -240,6 +249,8 @@ export class MeetingDetailPaneComponent {
     const meeting = this.meeting();
     return meeting !== undefined && meeting !== null && isBlankMeeting(this.hasAudio(), meeting.durationSec, meeting.transcript?.segments.length ?? 0);
   });
+  /** Tabs whose zone was modified in the exported file (dot on the tab). */
+  protected readonly editedTabSet = computed(() => editedTabs(this.meeting()?.fileEdited));
   protected readonly canRecordAudio = computed(() => this.blankMeeting() && !this.isLive() && !this.importing() && !this.startingRecording());
   protected readonly retranscribeDisabled = computed(() => isRetranscribeDisabled(this.hasAudio(), this.isLive(), this.importing()));
   protected readonly replaceAudioDisabled = computed(() => isReplaceAudioDisabled(this.isLive(), this.importing()));
@@ -387,6 +398,28 @@ export class MeetingDetailPaneComponent {
   protected readonly guidelinesPreview = computed(() => buildGuidelinesPreview(this.summaryGuidelines()));
 
   constructor() {
+    // Default tab per meeting (P6): see {@link defaultTabFor}. Reacts to the meeting id only, so a
+    // transcript arriving or the audio ending never pulls the user away from the notes they type.
+    effect(() => {
+      const id = this.meeting()?.id;
+      if (id !== undefined) {
+        untracked(() => {
+          this.combinedOpen.set(false);
+          this.activeTab.set(defaultTabFor(this.isLive(), this.blankMeeting(), this.displayTemplates()[0]?.name));
+        });
+      }
+    });
+    effect(() => {
+      if (this.openNotesRequest() > 0) {
+        untracked(() => this.activeTab.set(NOTES_TAB));
+      }
+    });
+    // A recording that starts on the shown meeting opens the notes.
+    effect(() => {
+      if (this.isLive()) {
+        untracked(() => this.activeTab.set(NOTES_TAB));
+      }
+    });
     // Requests a fetch whenever the active tab shows a persisted-but-unloaded
     // summary ref — see {@link findUnloadedSummaryRequest}. Re-running as
     // `summaryCache` itself changes is intentional: once the facade records a

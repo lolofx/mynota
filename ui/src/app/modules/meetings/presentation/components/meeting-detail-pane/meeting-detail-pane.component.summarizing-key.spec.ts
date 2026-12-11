@@ -20,7 +20,7 @@ import { MeetingDetailPaneComponent } from './meeting-detail-pane.component';
  */
 describe('MeetingDetailPaneComponent summarizingKey', () => {
   const templates: SummaryTemplate[] = [
-    { name: 'meeting-notes', description: 'Meeting notes', prompt: 'p', label: 'Notes', emoji: '📝' },
+    { name: 'meeting-notes', description: 'Meeting notes', prompt: 'p', label: 'Minutes', emoji: '📝' },
     { name: 'decisions', description: 'Decisions', prompt: 'p', label: 'Decisions', emoji: '⚖️' },
   ];
 

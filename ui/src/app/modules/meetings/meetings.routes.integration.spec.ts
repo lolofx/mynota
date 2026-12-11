@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { setViewportWidth } from './application/testing/viewport.helper';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +60,10 @@ const MODELS_READY = {
 };
 
 describe('meetings routing integration', () => {
+  // P6: the narrow default tab is no longer the transcript; the wide layout shows both columns.
+  beforeEach(() => setViewportWidth(1400));
+  afterEach(() => setViewportWidth(1024));
+
   let tauri: TauriInternalsStub;
 
   beforeEach(() => {
