@@ -17,8 +17,8 @@ Reference for anything that reads or writes a meeting file: Mynota itself and th
 title: Weekly team meeting
 date: 2026-12-11T14:00:00        # local time, no time zone
 duration: 00:52:10               # computed by Mynota, absent without audio
-category: Team                   # computed from the folder, absent at the root (not written yet)
-series: Weekly                   # computed from the folder, absent for a one-off (not written yet)
+category: Team                   # computed from the folder, absent at the root
+series: Weekly                   # computed from the folder, absent for a one-off
 tags:
   - team
   - client-x
@@ -88,7 +88,11 @@ The first four summary blocks and `notes` are always written, empty when there i
 - meeting of a series: `<root>/<category>/<series>/YYYY-MM-DD_hh-mm_<title>.md`
 - unclassified: `<root>/YYYY-MM-DD_hh-mm_<title>.md`
 
-`<root>` is the export folder. The name never changes after creation. To reclassify, move the file: Mynota follows it by `mynota_id` and recomputes `category` and `series`. (Classification arrives in a later phase; today every file is at the root.)
+`<root>` is the export folder. The name never changes after creation. To reclassify, move the file: Mynota follows it by `mynota_id` and recomputes `category` and `series`.
+
+Folders: the first two levels under `<root>` are the classification, nothing deeper counts. Creating, renaming or deleting (when empty) a folder in Mynota does it on the disk; a folder created by the KB appears in Mynota at its next listing (start, return of focus). Moving a meeting in Mynota moves its file (a name already taken gets `-2`, `-3`...) and rewrites `category` and `series`. Editing `category` or `series` alone in the front matter moves nothing: it is recomputed. A folder name loses the characters Windows forbids (`< > : " / \ | ? *`), is cut at 60 characters, and a path over 240 characters is refused.
+
+Tags: free, written the way Obsidian does (lowercase, dashes for spaces, no `#`, letters/digits/`_`/`-`/`/`, at least one letter). Edit them in Mynota (chips, with the tags already in use proposed) or in the file (`tags:` as a block list or `[a, b]`): both are read, the file's notation is kept when the tags are the same, and a change in the file is never overwritten.
 
 ## Files written by earlier versions (format 1)
 
