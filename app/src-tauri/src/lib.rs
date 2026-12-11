@@ -18,6 +18,8 @@ pub mod export_debounce;
 pub mod export_link;
 pub mod export_zones;
 pub mod ingest;
+pub mod md_format;
+pub mod md_parse;
 pub mod menu;
 pub mod model_init;
 pub mod paths;
