@@ -56,6 +56,11 @@ pub struct Folder {
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     pub position: u32,
+    /// The category this folder is a series of. `None` for a category (level
+    /// 1 of the export folder tree). `#[serde(default)]` keeps older files
+    /// loading: every old folder reads as a category.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<FolderId>,
 }
 
 impl Folder {
@@ -66,6 +71,16 @@ impl Folder {
             name: name.to_string(),
             created_at: OffsetDateTime::now_utc(),
             position,
+            parent_id: None,
+        }
+    }
+
+    /// Returns a copy of this folder as a series of `parent_id` (a category
+    /// when `None`).
+    pub fn with_parent(&self, parent_id: Option<FolderId>) -> Folder {
+        Folder {
+            parent_id,
+            ..self.clone()
         }
     }
 

@@ -7,6 +7,8 @@ export interface Folder {
   readonly name: string;
   readonly createdAt: Date;
   readonly position: number;
+  /** The category this folder is a series of. Absent for a category (level 1 of the export folder tree). */
+  readonly parentId?: FolderId;
 }
 
 export const withName = (folder: Folder, name: string): Folder => ({

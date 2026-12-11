@@ -292,10 +292,17 @@
     "importingAria": "Import en cours",
     "delete": "Supprimer la réunion"
   },
+  "tags": {
+    "label": "Étiquettes",
+    "add": "Ajouter une étiquette",
+    "remove": "Retirer l’étiquette {{tag}}"
+  },
   "folders": {
     "noFolder": "Aucun dossier",
     "rename": "Renommer le dossier",
     "delete": "Supprimer le dossier",
+    "addSeries": "Ajouter une série",
+    "seriesName": "Nom de la série",
     "moveHere": "Déplacer ici",
     "meetingsOf": "Réunions de {{name}}",
     "empty": "Vide — déplacez une réunion ici"
@@ -371,6 +378,7 @@
     "segmentMany": "{{count}} segments"
   },
   "capture": {
+    "folder": "Catégorie / série",
     "microphoneOnly": "Microphone seul",
     "systemOnly": "Audio système seul",
     "both": "Les deux",

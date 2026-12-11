@@ -393,6 +393,9 @@ pub struct MeetingDto {
     pub expected_speakers: Option<u8>,
     /// Tags read from the exported file.
     pub tags: Vec<String>,
+    /// Category and series (names of the folders of the export tree).
+    pub category: Option<String>,
+    pub series: Option<String>,
     /// Zones last written in the exported file and not rewritten since
     /// (`block:transcript:audio`, `block:summary:<model>`): replacing one
     /// needs the user's confirmation.
@@ -441,6 +444,8 @@ impl From<Meeting> for MeetingDto {
             audio_language: meeting.audio_language,
             expected_speakers: meeting.expected_speakers,
             tags: meeting.tags,
+            category: meeting.category,
+            series: meeting.series,
             file_edited: meeting.file_edited.into_iter().collect(),
         }
     }
@@ -468,6 +473,8 @@ pub struct FolderDto {
     pub name: String,
     pub created_at: String,
     pub position: u32,
+    /// Id of the category this folder is a series of; `null` for a category.
+    pub parent_id: Option<String>,
 }
 
 impl From<Folder> for FolderDto {
@@ -477,6 +484,7 @@ impl From<Folder> for FolderDto {
             name: folder.name,
             created_at: rfc3339(folder.created_at),
             position: folder.position,
+            parent_id: folder.parent_id.map(|id| id.to_string()),
         }
     }
 }

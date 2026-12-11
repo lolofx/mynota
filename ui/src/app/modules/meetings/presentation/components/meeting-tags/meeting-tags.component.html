@@ -1,0 +1,27 @@
+<div class="tags" role="group" [attr.aria-label]="'tags.label' | transloco">
+  @for (tag of tags(); track tag) {
+    <span class="chip">
+      <span class="chip-text">{{ tag }}</span>
+      <button type="button" class="chip-remove" [attr.aria-label]="'tags.remove' | transloco: { tag }" (click)="remove(tag)">&times;</button>
+    </span>
+  }
+  <input
+    class="tag-input"
+    type="text"
+    list="meeting-tag-suggestions"
+    [placeholder]="'tags.add' | transloco"
+    [attr.aria-label]="'tags.add' | transloco"
+    [value]="draft()"
+    (input)="onInput($event)"
+    (keydown.enter)="add($event)"
+    (change)="add($event)"
+  />
+  <datalist id="meeting-tag-suggestions">
+    @for (suggestion of suggestions(); track suggestion) {
+      <option [value]="suggestion"></option>
+    }
+  </datalist>
+  @if (error(); as message) {
+    <span class="tags-error" role="alert">{{ message }}</span>
+  }
+</div>

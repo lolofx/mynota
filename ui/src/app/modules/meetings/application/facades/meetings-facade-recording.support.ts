@@ -1,3 +1,4 @@
+import type { Folder, FolderId } from '../../core/models/folder.model';
 import type { MeetingId } from '../../core/models/meeting.model';
 import type { RecorderPort } from '../../core/ports/recorder.port';
 import type { TranscriberPort } from '../../core/ports/transcriber.port';
@@ -14,6 +15,16 @@ import { toErrorInfo } from './meetings-facade.support';
  * reflects meetings the backend actually persisted.
  */
 
+/** `Series 2026-12-11` when the meeting is filed in a series, else an empty title (the backend names it). */
+export function proposedTitle(folders: readonly Folder[], folderId: FolderId | null, now = new Date()): string {
+  const series = folderId === null ? undefined : folders.find((folder) => folder.id === folderId && folder.parentId);
+  if (!series) {
+    return '';
+  }
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${series.name} ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 /** Starts a recording: resets the live transcript, then mirrors the created meeting into both read paths. */
 export async function runStartRecording(
   store: MeetingsStore,
@@ -25,7 +36,7 @@ export async function runStartRecording(
   try {
     store.resetLiveTranscript();
     const meeting = await startRecordingUseCase.with(
-      title,
+      title.trim() === '' ? proposedTitle(store.folders(), store.recordingHints.folderId()) : title,
       deviceName,
       store.captureSource(),
       store.selectedAudioSource(),

@@ -7,14 +7,14 @@
 use std::fs;
 
 use myna_app::commands::folders::{
-    create_folder_blocking, delete_folder_blocking, normalize_folder_name, rename_folder_blocking,
-    set_meeting_folder_blocking, MAX_FOLDER_NAME_LENGTH,
+    normalize_folder_name, set_meeting_folder_blocking, MAX_FOLDER_NAME_LENGTH,
 };
 use myna_app::domain::{Folder, FolderId, MeetingId};
 use myna_app::error::AppError;
 use myna_app::store::folder_store::FsFolderStore;
 use myna_app::store::fs_store::FsMeetingStore;
 use myna_app::store::{FolderStore, MeetingStore};
+use myna_app::tree_sync;
 use time::{Duration, OffsetDateTime};
 
 fn folder_store_at(root: &std::path::Path) -> FsFolderStore {
@@ -279,67 +279,52 @@ fn create_folder_rejects_the_two_hundred_and_first_folder() {
 // ---- commands::folders blocking helpers --------------------------------
 
 #[test]
-fn create_folder_rejects_blank_name() {
-    // Arrange
+fn create_folder_rejects_blank_and_reserved_names() {
     let dir = tempfile::tempdir().expect("tempdir");
     let folders = folder_store_at(dir.path());
 
-    // Act
-    let result = create_folder_blocking(&folders, "   ");
-
-    // Assert
-    assert!(matches!(result, Err(AppError::Store(_))));
+    for bad in ["   ", "CON", ".."] {
+        let result = tree_sync::create_folder(&folders, None, bad, None);
+        assert!(matches!(result, Err(AppError::Store(_))), "{bad}");
+    }
     assert!(folders.list().expect("list").is_empty());
 }
 
 #[test]
 fn rename_folder_treats_blank_as_no_change() {
-    // Arrange
     let dir = tempfile::tempdir().expect("tempdir");
     let folders = folder_store_at(dir.path());
+    let meetings = meeting_store_at(dir.path());
     let created = folders.create("Original name").expect("create");
 
-    // Act
-    let result = rename_folder_blocking(&folders, created.id, "   ")
-        .expect("rename_folder_blocking with a blank name is a no-op, not an error");
+    let result = tree_sync::rename_folder(&folders, &meetings, None, created.id, "   ")
+        .expect("a blank name is a no-op, not an error");
 
-    // Assert
     assert_eq!(result.name, "Original name");
-    let refetched = folders
-        .list()
-        .expect("list")
-        .into_iter()
-        .find(|folder| folder.id.to_string() == created.id.to_string())
-        .expect("folder still present");
-    assert_eq!(refetched.name, "Original name");
+    assert_eq!(folders.list().expect("list")[0].name, "Original name");
 }
 
 #[test]
-fn delete_folder_reassigns_contained_meetings_to_none_and_keeps_them() {
-    // Arrange
+fn delete_folder_refuses_a_folder_holding_a_meeting_and_removes_an_empty_one() {
     let dir = tempfile::tempdir().expect("tempdir");
     let folders = folder_store_at(dir.path());
     let meetings = meeting_store_at(dir.path());
     let folder = folders.create("Archived projects").expect("create folder");
-    let contained = meetings.create("In the folder").expect("create meeting");
-    let contained = contained.with_folder(Some(folder.id));
+    let contained = meetings
+        .create("In the folder")
+        .expect("create meeting")
+        .with_folder(Some(folder.id));
     meetings.save(&contained).expect("save meeting in folder");
-    let outside = meetings
-        .create("Not in the folder")
-        .expect("create outside meeting");
 
-    // Act
-    delete_folder_blocking(&folders, &meetings, folder.id, None).expect("delete_folder_blocking");
+    let refused = tree_sync::delete_folder(&folders, &meetings, None, folder.id);
+    assert!(matches!(refused, Err(AppError::Store(_))));
+    assert_eq!(folders.list().expect("list").len(), 1);
 
-    // Assert: the folder record is gone.
+    meetings
+        .save(&contained.with_folder(None))
+        .expect("take it out");
+    tree_sync::delete_folder(&folders, &meetings, None, folder.id).expect("delete");
     assert!(folders.list().expect("list folders").is_empty());
-
-    // Assert: the meeting that was filed under it still exists but is now
-    // unassigned; the untouched meeting is unaffected.
-    let refetched_contained = meetings.get(contained.id).expect("get contained meeting");
-    assert_eq!(refetched_contained.folder_id, None);
-    let refetched_outside = meetings.get(outside.id).expect("get outside meeting");
-    assert_eq!(refetched_outside.folder_id, None);
 }
 
 #[test]

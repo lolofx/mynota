@@ -44,3 +44,7 @@ The export folder tree is the classification: `<root>/<category>/[<series>/]<fil
 - Two languages for the same summary model share the block `summary:<model>`: the most recent one is written.
 - A name containing `: ` in a transcript line is split at its first `: `; a speaker name with a colon is not representable.
 - The reader is not wired to the display yet: until then the file is read only to decide what may be written.
+
+## Addendum (P4): classification by the folder tree
+
+The first two levels of the export folder are the category and the series (`docs/markdown-format.md`). The sidebar folders are those directories: `tree_sync.rs` creates, renames, deletes (when empty) and files on the disk, and a listing brings the folders and each meeting's folder in step with the tree (a file the KB moved is found by `mynota_id`). `category`, `series` and `tags` are front matter keys written by Mynota (the first two calculated from the location, the third free and read back). The old flat folders become categories at the first listing. Path rules (forbidden characters, 60 characters per folder, 240 for a whole path) are in `classement.rs`.

@@ -41,6 +41,7 @@ export class TauriRecorderAdapter extends RecorderPort {
       ...(systemSource !== undefined ? { systemSource } : {}),
       ...(hints !== undefined && hints.language !== AUTO_AUDIO_LANGUAGE ? { language: hints.language } : {}),
       ...(hints?.speakers != null ? { speakers: hints.speakers } : {}),
+      ...(hints?.folderId ? { folderId: hints.folderId } : {}),
     });
     return mapMeetingDtoToDomain(dto);
   }
