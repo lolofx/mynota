@@ -2,7 +2,8 @@
 //! dictated next to the transcript, stored in their own file and exported
 //! as the last block of the Markdown file.
 
-use std::sync::Mutex;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
@@ -10,13 +11,22 @@ use crate::auto_export;
 use crate::commands::export::clock;
 use crate::domain::MeetingId;
 use crate::error::AppError;
+use crate::export_debounce::Debouncer;
 use crate::state::AppState;
+use crate::store::fs_store::FsMeetingStore;
 use crate::store::MeetingStore;
 
 /// Serializes every notes write: appending a quick note is read-modify-write,
 /// and a debounced save of the whole text could otherwise land in between and
 /// drop a line.
 static NOTES_WRITE: Mutex<()> = Mutex::new(());
+
+/// How long the notes must stay untouched before the exported file is
+/// rewritten: a burst of typing is exported once, not every 600 ms.
+const EXPORT_QUIET: Duration = Duration::from_secs(5);
+
+static EXPORT_DEBOUNCE: LazyLock<Debouncer<MeetingId>> =
+    LazyLock::new(|| Debouncer::new(EXPORT_QUIET));
 
 /// Longest notes text accepted, in bytes. Far above any real note; a guard
 /// against a runaway paste filling the disk.
@@ -40,7 +50,9 @@ pub async fn set_meeting_notes(
     let id = parse_meeting_id(&meeting_id)?;
     let store = app.state::<AppState>().store.clone();
     run_blocking("set_meeting_notes", move || {
-        set_notes(store.as_ref(), id, &text)
+        set_notes(store.as_ref(), id, &text)?;
+        schedule_export(&store, id);
+        Ok(())
     })
     .await
 }
@@ -58,19 +70,20 @@ pub async fn append_meeting_note(
     let id = parse_meeting_id(&meeting_id)?;
     let store = app.state::<AppState>().store.clone();
     run_blocking("append_meeting_note", move || {
-        append_note(store.as_ref(), id, &text, at_sec)
+        let notes = append_note(store.as_ref(), id, &text, at_sec)?;
+        schedule_export(&store, id);
+        Ok(notes)
     })
     .await
 }
 
-/// Replaces the notes and refreshes the exported file.
+/// Replaces the notes. The caller schedules the export ([`schedule_export`]).
 pub fn set_notes(store: &dyn MeetingStore, id: MeetingId, text: &str) -> Result<(), AppError> {
     if text.len() > MAX_NOTES_BYTES {
         return Err(AppError::Store("the notes are too long".to_string()));
     }
     let _guard = NOTES_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     store.write_notes(id, text)?;
-    export_if_ready(store, id);
     Ok(())
 }
 
@@ -100,8 +113,23 @@ pub fn append_note(
         return Err(AppError::Store("the notes are too long".to_string()));
     }
     store.write_notes(id, &notes)?;
-    export_if_ready(store, id);
     Ok(notes)
+}
+
+/// Exports the notes of `id` once they have been quiet for [`EXPORT_QUIET`]:
+/// the first change of a burst starts a waiter, the next ones only push the
+/// deadline back. The notes are already stored; only the exported file waits.
+fn schedule_export(store: &Arc<FsMeetingStore>, id: MeetingId) {
+    if !EXPORT_DEBOUNCE.touch(id, Instant::now()) {
+        return;
+    }
+    let store = Arc::clone(store);
+    std::thread::spawn(move || {
+        while let Some(wait) = EXPORT_DEBOUNCE.remaining(id, Instant::now()) {
+            std::thread::sleep(wait);
+        }
+        export_if_ready(store.as_ref(), id);
+    });
 }
 
 /// Re-exports once the meeting has a transcript or a linked file, so a note
