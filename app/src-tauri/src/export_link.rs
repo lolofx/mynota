@@ -204,7 +204,11 @@ impl Zones<'_> {
         let last = self.base.get(&zone).map(String::as_str);
         let decision = match export_zones::decide(current, new, last) {
             // The app computes these: an edit elsewhere is overwritten.
-            Decision::Modified if export_zones::is_calculated(&zone) && new.is_some() => {
+            // The location keys also go when the file left its folder.
+            Decision::Modified
+                if export_zones::is_calculated(&zone)
+                    && (new.is_some() || export_zones::is_location(&zone)) =>
+            {
                 Decision::Write
             }
             other => other,
@@ -255,6 +259,15 @@ fn merge_front(old_front: &[&str], new_front: &[&str], zones: &mut Zones) -> Vec
         seen.push(key.to_string());
         let fresh_text = new_of(key).map(export_zones::Group::text);
         let current = group.text();
+        // Tags the app does not know (none in its cache, none written by it
+        // before) are the knowledge base's: kept, not flagged as modified.
+        if key == "tags"
+            && fresh_text.is_none()
+            && !zones.base.contains_key(&export_zones::key_zone(key))
+        {
+            front.extend(group.lines);
+            continue;
+        }
         match zones.resolve(
             export_zones::key_zone(key),
             Some(&current),

@@ -492,6 +492,9 @@ fn render_markdown(
         title: meeting.title.clone(),
         date: local_timestamp(meeting.created_at),
         duration: (has_audio || duration_sec > 0.0).then(|| clock(duration_sec)),
+        category: meeting.category.clone(),
+        series: meeting.series.clone(),
+        tags: meeting.tags.clone(),
         language: meeting.audio_language.clone(),
         speakers,
         sources: if has_audio {
