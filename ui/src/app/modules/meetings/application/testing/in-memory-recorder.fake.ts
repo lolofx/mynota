@@ -43,6 +43,9 @@ export class InMemoryRecorderFake extends RecorderPort {
   private lastRequestedSource: CaptureSource | undefined;
   private lastRequestedSystemSource: string | undefined;
   private lastRequestedHints: RecordingHints | undefined;
+  private lastRequestedMeetingId: MeetingId | undefined;
+  /** Meetings made by `createMeeting`, in order, for specs. */
+  readonly createdMeetings: Meeting[] = [];
   private effectiveSystemSource: AudioSource | null = null;
   private stopOverrides: Partial<Meeting> = {};
 
@@ -52,15 +55,17 @@ export class InMemoryRecorderFake extends RecorderPort {
     source?: CaptureSource,
     systemSource?: string,
     hints?: RecordingHints,
+    meetingId?: MeetingId,
   ): Promise<Meeting> {
     this.lastRequestedHints = hints;
+    this.lastRequestedMeetingId = meetingId;
     this.lastRequestedDevice = deviceName;
     this.lastRequestedSource = source;
     this.lastRequestedSystemSource = systemSource;
     this.effectiveSystemSource = this.resolveEffectiveSystemSource(source, systemSource);
     this.effectiveSystemSourceSubject.next(this.effectiveSystemSource);
     this.currentMeeting = {
-      id: toMeetingId(`meeting-${this.nextId++}`),
+      id: meetingId ?? toMeetingId(`meeting-${this.nextId++}`),
       title,
       createdAt: new Date(),
       durationSec: 0,
@@ -74,6 +79,29 @@ export class InMemoryRecorderFake extends RecorderPort {
     this.fakeElapsedSec = 0;
     this.stateSubject.next(this.currentState);
     return this.currentMeeting;
+  }
+
+  override async createMeeting(title: string, hints?: RecordingHints, tags?: readonly string[]): Promise<Meeting> {
+    const meeting: Meeting = {
+      id: toMeetingId(`meeting-${this.nextId++}`),
+      title: title.trim() === '' ? 'Untitled' : title,
+      createdAt: new Date(),
+      durationSec: 0,
+      summaries: [],
+      archived: false,
+      hasAudio: false,
+      hasSystemTrack: false,
+      droppedAudioChunks: 0,
+      ...(hints?.folderId ? { folderId: hints.folderId } : {}),
+      ...(tags !== undefined && tags.length > 0 ? { tags } : {}),
+    };
+    this.createdMeetings.push(meeting);
+    return meeting;
+  }
+
+  /** The meeting id the last `start` asked to record into, if any. */
+  requestedMeetingId(): MeetingId | undefined {
+    return this.lastRequestedMeetingId;
   }
 
   /**

@@ -114,6 +114,7 @@ import { TauriExternalSummariesAdapter } from './infrastructure/tauri/tauri-exte
 import { TauriMeetingTagsAdapter } from './infrastructure/tauri/tauri-meeting-tags.adapter';
 import { MeetingTagsPort } from './core/ports/meeting-tags.port';
 import { MeetingTagsFacade } from './application/facades/meeting-tags.facade';
+import { NewMeetingFacade } from './application/facades/new-meeting.facade';
 import { TauriMeetingNotesAdapter } from './infrastructure/tauri/tauri-meeting-notes.adapter';
 import { TauriStorageLocationAdapter } from './infrastructure/tauri/tauri-storage-location.adapter';
 
@@ -211,6 +212,7 @@ export function provideMeetings(): EnvironmentProviders {
     ExportFolderFacade,
     MeetingNotesFacade,
     MeetingTagsFacade,
+    NewMeetingFacade,
     ExternalSummariesFacade,
     SummaryResumeFacade,
     CombinedReportFacade,
