@@ -63,10 +63,7 @@ impl Location {
     /// A location from names; a series without a category is dropped.
     pub fn new(category: Option<&str>, series: Option<&str>) -> Self {
         let category = category.and_then(sanitize_segment);
-        let series = category
-            .as_ref()
-            .and(series)
-            .and_then(sanitize_segment);
+        let series = category.as_ref().and(series).and_then(sanitize_segment);
         Self { category, series }
     }
 
@@ -215,14 +212,19 @@ mod tests {
 
     #[test]
     fn a_segment_loses_what_windows_forbids() {
-        assert_eq!(sanitize_segment("  Équipe / R&D:  "), Some("Équipe R&D".into()));
+        assert_eq!(
+            sanitize_segment("  Équipe / R&D:  "),
+            Some("Équipe R&D".into())
+        );
         assert_eq!(sanitize_segment("a<b>c"), Some("a b c".into()));
         assert_eq!(sanitize_segment("Point."), Some("Point".into()));
     }
 
     #[test]
     fn unusable_segments_are_refused() {
-        for bad in ["", "   ", "..", ".", ".cache", "CON", "nul.txt", "???", "Com1"] {
+        for bad in [
+            "", "   ", "..", ".", ".cache", "CON", "nul.txt", "???", "Com1",
+        ] {
             assert_eq!(sanitize_segment(bad), None, "{bad}");
         }
         assert_eq!(sanitize_segment("Console"), Some("Console".into()));
@@ -231,7 +233,10 @@ mod tests {
     #[test]
     fn a_segment_is_capped() {
         let long = "é".repeat(100);
-        assert_eq!(sanitize_segment(&long).unwrap().chars().count(), MAX_SEGMENT_CHARS);
+        assert_eq!(
+            sanitize_segment(&long).unwrap().chars().count(),
+            MAX_SEGMENT_CHARS
+        );
     }
 
     #[test]
@@ -239,14 +244,20 @@ mod tests {
         let l = Location::new(Some("Equipe"), Some("Point hebdo"));
         assert_eq!(l.dir(), "Equipe/Point hebdo");
         assert_eq!(l.file("a.md"), "Equipe/Point hebdo/a.md");
-        assert_eq!(Location::new(Some("Equipe"), None).file("a.md"), "Equipe/a.md");
+        assert_eq!(
+            Location::new(Some("Equipe"), None).file("a.md"),
+            "Equipe/a.md"
+        );
         assert_eq!(Location::new(None, None).file("a.md"), "a.md");
     }
 
     #[test]
     fn a_series_needs_a_category() {
         assert_eq!(Location::new(None, Some("Point")), Location::default());
-        assert_eq!(Location::new(Some("CON"), Some("Point")), Location::default());
+        assert_eq!(
+            Location::new(Some("CON"), Some("Point")),
+            Location::default()
+        );
     }
 
     #[test]
@@ -295,7 +306,10 @@ mod tests {
 
     #[test]
     fn tags_are_deduplicated_in_order() {
-        let raw: Vec<String> = ["B", "a", "#b", "", "A"].iter().map(|s| s.to_string()).collect();
+        let raw: Vec<String> = ["B", "a", "#b", "", "A"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         assert_eq!(normalize_tags(&raw), vec!["b", "a"]);
     }
 

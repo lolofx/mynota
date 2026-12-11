@@ -8,13 +8,14 @@
 use tauri::{AppHandle, Manager};
 
 use crate::commands::recording::lock_session;
-use crate::domain::{Folder, FolderId, Meeting, MeetingId};
+use crate::domain::{FolderId, Meeting, MeetingId};
 use crate::dto::{FolderDto, MeetingDto};
 use crate::error::AppError;
 use crate::ingest;
 use crate::session::guard_not_recording;
 use crate::state::AppState;
 use crate::store::{FolderStore, MeetingStore};
+use crate::tree_sync;
 
 /// Maximum length, in Unicode scalar values, a folder name may have.
 /// Mirrors `crate::commands::meetings::MAX_TITLE_LENGTH`.
@@ -32,72 +33,6 @@ pub fn normalize_folder_name(raw: &str) -> Option<String> {
         return None;
     }
     Some(trimmed.chars().take(MAX_FOLDER_NAME_LENGTH).collect())
-}
-
-/// Creates a new folder named `name`.
-///
-/// Fails with [`AppError::Store`] when `name` is blank (after trimming) —
-/// unlike renaming, there is no existing folder to fall back to, so a blank
-/// create request is rejected rather than silently accepted.
-pub fn create_folder_blocking(folders: &dyn FolderStore, name: &str) -> Result<Folder, AppError> {
-    let normalized = normalize_folder_name(name)
-        .ok_or_else(|| AppError::Store("folder name must not be blank".to_string()))?;
-    folders.create(&normalized)
-}
-
-/// Renames the folder with id `id` to `name`.
-///
-/// When the trimmed `name` is empty, this is a no-op: the folder's existing
-/// name is left unchanged (and nothing is persisted) rather than failing the
-/// call or writing a blank name, mirroring
-/// `crate::commands::meetings::rename_meeting`. Yields [`AppError::NotFound`]
-/// when no folder with `id` exists.
-pub fn rename_folder_blocking(
-    folders: &dyn FolderStore,
-    id: FolderId,
-    name: &str,
-) -> Result<Folder, AppError> {
-    let existing = folders
-        .list()?
-        .into_iter()
-        .find(|folder| folder.id == id)
-        .ok_or_else(|| AppError::NotFound(id.to_string()))?;
-
-    match normalize_folder_name(name) {
-        Some(normalized) => {
-            let updated = existing.with_name(&normalized);
-            folders.save(&updated)?;
-            Ok(updated)
-        }
-        None => Ok(existing),
-    }
-}
-
-/// Deletes the folder with id `id`, then reassigns every meeting filed under
-/// it (`folder_id == Some(id)`) back to unassigned (`folder_id = None`),
-/// except the meeting equal to `active` (if any) — its dangling `folder_id`
-/// is legal and simply reads as Uncategorized in the UI until it is next
-/// saved.
-pub fn delete_folder_blocking(
-    folders: &dyn FolderStore,
-    meetings: &dyn MeetingStore,
-    id: FolderId,
-    active: Option<MeetingId>,
-) -> Result<(), AppError> {
-    folders.delete(id)?;
-
-    for meeting in meetings.list()? {
-        if meeting.folder_id != Some(id) {
-            continue;
-        }
-        if Some(meeting.id) == active {
-            continue;
-        }
-        let updated = meeting.with_folder(None);
-        meetings.save(&updated)?;
-    }
-
-    Ok(())
 }
 
 /// Assigns (or unassigns, when `folder_id` is `None`) the meeting `id` to
@@ -126,37 +61,62 @@ pub fn set_meeting_folder_blocking(
     Ok(updated)
 }
 
-/// Lists every persisted folder, sorted by `(position, created_at)`.
+/// Runs `work` on the blocking pool, with a panic turned into an error.
+async fn blocking<T: Send + 'static>(
+    name: &'static str,
+    work: impl FnOnce() -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|_| Err(AppError::Store(format!("{name} worker thread panicked"))))
+}
+
+/// Lists the folders (categories, then their series) after bringing them in
+/// step with the export folder tree: a directory the knowledge base created
+/// shows up, a file it moved changes its meeting's folder, and the old flat
+/// folders become categories (P4).
 #[tauri::command]
 pub async fn list_folders(app: AppHandle) -> Result<Vec<FolderDto>, AppError> {
-    let folders = app.state::<AppState>().folders.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<FolderDto>, AppError> {
-        Ok(folders.list()?.into_iter().map(FolderDto::from).collect())
+    blocking("list_folders", move || {
+        let state = app.state::<AppState>();
+        let root = crate::auto_export::configured_folder();
+        // The sidebar must still load when the tree cannot be read.
+        if let Err(err) = tree_sync::sync(
+            state.folders.as_ref(),
+            state.store.as_ref(),
+            root.as_deref(),
+        ) {
+            eprintln!("myna-app: reading the export folder tree failed: {err}");
+        }
+        Ok(state
+            .folders
+            .list()?
+            .into_iter()
+            .map(FolderDto::from)
+            .collect())
     })
     .await
-    .unwrap_or_else(|_| {
-        Err(AppError::Store(
-            "list_folders worker thread panicked".to_string(),
-        ))
-    })
 }
 
-/// Creates a new folder named `name`.
+/// Creates a category, or a series of the category `parent_id`; its directory
+/// is created in the export folder.
 #[tauri::command]
-pub async fn create_folder(app: AppHandle, name: String) -> Result<FolderDto, AppError> {
-    let folders = app.state::<AppState>().folders.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        create_folder_blocking(folders.as_ref(), &name).map(FolderDto::from)
+pub async fn create_folder(
+    app: AppHandle,
+    name: String,
+    parent_id: Option<String>,
+) -> Result<FolderDto, AppError> {
+    let parent = parent_id.as_deref().map(parse_folder_id).transpose()?;
+    blocking("create_folder", move || {
+        let state = app.state::<AppState>();
+        let root = crate::auto_export::configured_folder();
+        tree_sync::create_folder(state.folders.as_ref(), root.as_deref(), &name, parent)
+            .map(FolderDto::from)
     })
     .await
-    .unwrap_or_else(|_| {
-        Err(AppError::Store(
-            "create_folder worker thread panicked".to_string(),
-        ))
-    })
 }
 
-/// Renames the folder `folder_id` to `name`.
+/// Renames the folder `folder_id` and its directory; its meetings follow.
 #[tauri::command]
 pub async fn rename_folder(
     app: AppHandle,
@@ -164,41 +124,57 @@ pub async fn rename_folder(
     name: String,
 ) -> Result<FolderDto, AppError> {
     let id = parse_folder_id(&folder_id)?;
-    let folders = app.state::<AppState>().folders.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        rename_folder_blocking(folders.as_ref(), id, &name).map(FolderDto::from)
+    blocking("rename_folder", move || {
+        let state = app.state::<AppState>();
+        let root = crate::auto_export::configured_folder();
+        tree_sync::rename_folder(
+            state.folders.as_ref(),
+            state.store.as_ref(),
+            root.as_deref(),
+            id,
+            &name,
+        )
+        .map(FolderDto::from)
     })
     .await
-    .unwrap_or_else(|_| {
-        Err(AppError::Store(
-            "rename_folder worker thread panicked".to_string(),
-        ))
-    })
 }
 
-/// Deletes the folder `folder_id`, reassigning any meetings filed under it
-/// back to unassigned.
+/// Deletes the folder `folder_id` when it is empty (no meeting, no series, an
+/// empty directory).
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, folder_id: String) -> Result<(), AppError> {
     let id = parse_folder_id(&folder_id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("delete_folder", move || {
         let state = app.state::<AppState>();
-        let active_meeting_id = lock_session(&state)?
-            .as_ref()
-            .map(|session| session.meeting_id);
-        delete_folder_blocking(
+        let root = crate::auto_export::configured_folder();
+        tree_sync::delete_folder(
             state.folders.as_ref(),
             state.store.as_ref(),
+            root.as_deref(),
             id,
-            active_meeting_id,
         )
     })
     .await
-    .unwrap_or_else(|_| {
-        Err(AppError::Store(
-            "delete_folder worker thread panicked".to_string(),
-        ))
-    })
+}
+
+/// Files the meeting `id` under `folder_id` (`None`: the root of the export
+/// folder): its file moves there and is rewritten with its new `category` and
+/// `series`.
+pub(crate) fn file_meeting(
+    state: &AppState,
+    id: MeetingId,
+    folder_id: Option<FolderId>,
+) -> Result<Meeting, AppError> {
+    let root = crate::auto_export::configured_folder();
+    let updated = tree_sync::set_meeting_folder(
+        state.folders.as_ref(),
+        state.store.as_ref(),
+        root.as_deref(),
+        id,
+        folder_id,
+    )?;
+    crate::auto_export::after_save(state.store.as_ref(), id);
+    Ok(state.store.get(id).unwrap_or(updated))
 }
 
 /// Assigns (or unassigns) the meeting `meeting_id` to `folder_id`.
@@ -213,17 +189,13 @@ pub async fn set_meeting_folder(
         Some(raw) => Some(parse_folder_id(&raw)?),
         None => None,
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("set_meeting_folder", move || {
         let state = app.state::<AppState>();
         let active_meeting_id = lock_session(&state)?
             .as_ref()
             .map(|session| session.meeting_id);
-        let updated = set_meeting_folder_blocking(
-            state.store.as_ref(),
-            id,
-            parsed_folder_id,
-            active_meeting_id,
-        )?;
+        guard_not_recording(active_meeting_id, id)?;
+        let updated = file_meeting(&state, id, parsed_folder_id)?;
         let has_audio = ingest::has_audio(&state.store.audio_path(id));
         let has_system_track = ingest::has_audio(&state.store.system_track_path(id));
         Ok(MeetingDto::from_meeting(
@@ -233,11 +205,6 @@ pub async fn set_meeting_folder(
         ))
     })
     .await
-    .unwrap_or_else(|_| {
-        Err(AppError::Store(
-            "set_meeting_folder worker thread panicked".to_string(),
-        ))
-    })
 }
 
 /// Parses a folder id from its string form, surfacing an invalid id as

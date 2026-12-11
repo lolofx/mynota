@@ -180,7 +180,8 @@ pub async fn set_meeting_placement(
         let active_meeting_id = lock_session(&state)?
             .as_ref()
             .map(|session| session.meeting_id);
-        let updated = set_meeting_placement_blocking(
+        let before = state.store.get(id)?.folder_id;
+        let mut updated = set_meeting_placement_blocking(
             state.store.as_ref(),
             id,
             parsed_folder_id,
@@ -189,6 +190,10 @@ pub async fn set_meeting_placement(
             parsed_next_id,
             active_meeting_id,
         )?;
+        // Another folder is another directory: the file follows (P4).
+        if before != parsed_folder_id {
+            updated = crate::commands::folders::file_meeting(&state, id, parsed_folder_id)?;
+        }
         let has_audio = ingest::has_audio(&state.store.audio_path(id));
         let has_system_track = ingest::has_audio(&state.store.system_track_path(id));
         Ok(MeetingDto::from_meeting(

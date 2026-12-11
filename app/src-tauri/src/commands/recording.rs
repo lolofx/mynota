@@ -37,7 +37,7 @@ use crate::session::{
 use crate::session_manifest::{self, SessionManifest};
 use crate::state::{AppState, StoppingGuard};
 use crate::store::fs_store::FsMeetingStore;
-use crate::store::MeetingStore;
+use crate::store::{FolderStore, MeetingStore};
 use crate::transcription_prefs::{self, TranscriptionMode};
 
 /// Directory name (under the resolved models root) containing the Silero
@@ -83,7 +83,11 @@ pub async fn start_recording(
     system_source: Option<String>,
     language: Option<String>,
     speakers: Option<u8>,
+    folder_id: Option<String>,
 ) -> Result<MeetingDto, AppError> {
+    let folder = folder_id
+        .as_deref()
+        .and_then(|raw| raw.parse::<crate::domain::FolderId>().ok());
     tauri::async_runtime::spawn_blocking(move || {
         start_recording_blocking(
             &app,
@@ -91,7 +95,11 @@ pub async fn start_recording(
             device,
             source,
             system_source,
-            RecordingHints { language, speakers },
+            RecordingHints {
+                language,
+                speakers,
+                folder,
+            },
         )
     })
     .await
@@ -108,6 +116,9 @@ pub async fn start_recording(
 struct RecordingHints {
     language: Option<String>,
     speakers: Option<u8>,
+    /// Category or series chosen before recording (P4): the first export puts
+    /// the file there.
+    folder: Option<crate::domain::FolderId>,
 }
 
 /// Synchronous body of [`start_recording`], run on a blocking-pool thread.
@@ -128,7 +139,15 @@ fn start_recording_blocking(
 
     let effective_title = resolve_new_title(&title, OffsetDateTime::now_utc());
     let created = state.store.create(&effective_title)?;
-    let meeting = created.with_capture_hints(hints.language.as_deref(), hints.speakers);
+    let mut meeting = created.with_capture_hints(hints.language.as_deref(), hints.speakers);
+    if let Some(folder) = hints.folder {
+        let all = state.folders.list()?;
+        if let Some(location) = crate::tree_sync::location_of_folder(&all, folder) {
+            meeting = meeting
+                .with_location(location.category, location.series)
+                .with_folder(Some(folder));
+        }
+    }
     if meeting != created {
         state.store.save(&meeting)?;
     }

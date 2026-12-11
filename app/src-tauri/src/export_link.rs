@@ -259,6 +259,17 @@ fn merge_front(old_front: &[&str], new_front: &[&str], zones: &mut Zones) -> Vec
         seen.push(key.to_string());
         let fresh_text = new_of(key).map(export_zones::Group::text);
         let current = group.text();
+        // The same tags in another notation (`[a, b]` against a block list,
+        // other case) are the same: the file keeps its own text.
+        if key == "tags"
+            && fresh_text
+                .as_deref()
+                .is_some_and(|f| same_tags(&current, f))
+        {
+            zones.remember(&export_zones::key_zone(key), Some(&current));
+            front.extend(group.lines);
+            continue;
+        }
         // Tags the app does not know (none in its cache, none written by it
         // before) are the knowledge base's: kept, not flagged as modified.
         if key == "tags"
@@ -291,6 +302,20 @@ fn merge_front(old_front: &[&str], new_front: &[&str], zones: &mut Zones) -> Vec
         }
     }
     front
+}
+
+/// The tags of a `tags:` front matter group, normalized.
+fn tag_list(group: &str) -> Vec<String> {
+    let doc = format!("---\n{group}\n---\n");
+    let tags = crate::md_parse::parse(&doc)
+        .map(|parsed| parsed.front.list("tags"))
+        .unwrap_or_default();
+    crate::classement::normalize_tags(&tags)
+}
+
+/// Whether two `tags:` groups hold the same tags, whatever the notation.
+fn same_tags(a: &str, b: &str) -> bool {
+    tag_list(a) == tag_list(b)
 }
 
 /// Puts a block that the file lacks at its rank: after the nearest block
@@ -889,14 +914,14 @@ mod tests {
 
     #[test]
     fn merge_keeps_front_matter_keys_it_does_not_own_and_drops_stale_speakers() {
-        let old = "---\ntitle: T\nspeakers: [Me]\ntags: [work]\nmynota_id: 1\n---\n\n\
+        let old = "---\ntitle: T\nspeakers: [Me]\nproject: [work]\nmynota_id: 1\n---\n\n\
                    <!-- mynota:begin transcript -->\n<!-- mynota:end transcript -->\n\
                    <!-- mynota:begin summary -->\n<!-- mynota:end summary -->\n";
         let fresh = doc("1", "T", "", "");
 
         let merged = rewrite(old, &fresh).expect("merge");
 
-        assert!(merged.contains("tags: [work]\n"), "{merged}");
+        assert!(merged.contains("project: [work]\n"), "{merged}");
         assert!(!merged.contains("speakers:"), "{merged}");
         assert!(merged.contains("status: to-summarize\n"), "{merged}");
     }
@@ -1442,7 +1467,7 @@ mod tests {
     /// What a format 1 export looked like.
     fn v1_file(extra: &str) -> String {
         format!(
-            "---\ntitle: Point\nspeakers: [Me]\nstatus: to-summarize\n{ID_KEY}: 1\ntags: [client-x]\n---\n{extra}\n{}\n{}\n{}",
+            "---\ntitle: Point\nspeakers: [Me]\nstatus: to-summarize\n{ID_KEY}: 1\nproject: [client-x]\n---\n{extra}\n{}\n{}\n{}",
             block("transcript", "[00:00:01] Me: Bonjour"),
             block("summary", ""),
             block("notes", "")
@@ -1498,7 +1523,7 @@ mod tests {
         assert!(!merged.legacy);
         let text = &merged.text;
         assert!(text.contains("mynota_format: 2\n"), "{text}");
-        assert!(text.contains("tags: [client-x]\n"), "{text}");
+        assert!(text.contains("project: [client-x]\n"), "{text}");
         assert!(!text.contains("speakers: [Me]"), "{text}");
         assert!(
             text.contains("<!-- mynota:begin transcript:audio -->"),
@@ -1530,5 +1555,75 @@ mod tests {
         let merged = merge(&clean, &v2("R", "", true), &ExportBase::new()).expect("merge");
         assert!(merged.legacy);
         assert_eq!(merged.base, ExportBase::new());
+    }
+
+    // --- P4: location and tags ---
+
+    fn with_front(extra: &str, id: &str) -> String {
+        format!(
+            "---\ntitle: T\n{extra}status: to-summarize\n{ID_KEY}: {id}\n---\n\n{}\n{}\n",
+            block("transcript", ""),
+            block("summary", "")
+        )
+    }
+
+    #[test]
+    fn the_same_tags_in_another_notation_are_left_as_they_are() {
+        let old = with_front("tags: [Client-X, equipe]\n", "1");
+        let fresh = with_front("tags:\n  - client-x\n  - equipe\n", "1");
+        let merged = merge(&old, &fresh, &ExportBase::new()).expect("merge");
+        assert!(
+            merged.text.contains("tags: [Client-X, equipe]\n"),
+            "{}",
+            merged.text
+        );
+        assert!(
+            !merged.modified.contains(&"key:tags".to_string()),
+            "{:?}",
+            merged.modified
+        );
+    }
+
+    #[test]
+    fn tags_the_app_never_wrote_are_kept_without_a_warning() {
+        let old = with_front("tags:\n  - kb\n", "1");
+        let fresh = with_front("", "1");
+        let merged = merge(&old, &fresh, &ExportBase::new()).expect("merge");
+        assert!(merged.text.contains("tags:\n  - kb\n"), "{}", merged.text);
+        assert!(merged.modified.is_empty(), "{:?}", merged.modified);
+    }
+
+    #[test]
+    fn tags_changed_in_the_app_are_written_unless_the_kb_changed_them() {
+        let first = with_front("tags:\n  - a\n", "1");
+        let base = base_of(&first);
+        let fresh = with_front("tags:\n  - a\n  - b\n", "1");
+        let merged = merge(&first, &fresh, &base).expect("merge");
+        assert!(
+            merged.text.contains("tags:\n  - a\n  - b\n"),
+            "{}",
+            merged.text
+        );
+
+        let kb = first.replace("  - a\n", "  - z\n");
+        let kept = merge(&kb, &fresh, &base).expect("merge");
+        assert!(kept.text.contains("tags:\n  - z\n"), "{}", kept.text);
+        assert!(kept.modified.contains(&"key:tags".to_string()));
+
+        let emptied = merge(&first, &with_front("", "1"), &base).expect("merge");
+        assert!(!emptied.text.contains("tags:"), "{}", emptied.text);
+    }
+
+    #[test]
+    fn category_and_series_follow_the_file_even_when_they_disappear() {
+        let first = with_front("category: Equipe\nseries: Point\n", "1");
+        let base = base_of(&first);
+        let moved = merge(&first, &with_front("category: Client\n", "1"), &base).expect("merge");
+        assert!(moved.text.contains("category: Client\n"), "{}", moved.text);
+        assert!(!moved.text.contains("series:"), "{}", moved.text);
+        let hand_edited = first.replace("category: Equipe", "category: Autre");
+        let fixed = merge(&hand_edited, &first, &base).expect("merge");
+        assert!(fixed.text.contains("category: Equipe\n"), "{}", fixed.text);
+        assert!(fixed.modified.is_empty(), "{:?}", fixed.modified);
     }
 }

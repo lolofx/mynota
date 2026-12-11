@@ -291,7 +291,9 @@ mod tests {
         );
         assert!(text.contains("speakers:\n  - Moi\n  - Alice Martin\nsources:\n  - audio\n"));
         assert!(text.contains("status: summarized\nmynota_id: 0b8f\nmynota_format: 2\n---\n"));
-        assert!(!text.contains("category:") && !text.contains("series:") && !text.contains("tags:"));
+        assert!(
+            !text.contains("category:") && !text.contains("series:") && !text.contains("tags:")
+        );
     }
 
     #[test]

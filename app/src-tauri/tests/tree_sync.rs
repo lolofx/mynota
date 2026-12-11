@@ -16,7 +16,9 @@ struct Stores {
 }
 impl Stores {
     fn new() -> Self {
-        Self { data: tempfile::tempdir().unwrap() }
+        Self {
+            data: tempfile::tempdir().unwrap(),
+        }
     }
     fn folders(&self) -> FsFolderStore {
         FsFolderStore::new(self.data.path().to_path_buf())
@@ -27,14 +29,21 @@ impl Stores {
 }
 
 fn exported(m: &FsMeetingStore, root: &Path, rel: &str) -> Meeting {
-    let mt = m.create("T").unwrap().with_export_path(Some(rel.to_string()));
-    let p = root.join(rel); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, "x").unwrap();
-    m.save(&mt).unwrap(); mt
+    let mt = m
+        .create("T")
+        .unwrap()
+        .with_export_path(Some(rel.to_string()));
+    let p = root.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, "x").unwrap();
+    m.save(&mt).unwrap();
+    mt
 }
 
 #[test]
 fn a_directory_of_the_kb_becomes_a_folder_and_a_moved_file_changes_folder() {
-    let d = tempfile::tempdir().unwrap(); let root = d.path();
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
     let st = Stores::new();
     let (f, m) = (st.folders(), st.meetings());
     let mt = exported(&m, root, "Equipe/a.md");
@@ -44,21 +53,29 @@ fn a_directory_of_the_kb_becomes_a_folder_and_a_moved_file_changes_folder() {
     assert_eq!(all.len(), 3, "{all:?}");
     let got = m.get(mt.id).unwrap();
     assert_eq!(got.category.as_deref(), Some("Equipe"));
-    assert_eq!(got.folder_id, ts::folder_at(&all, &Location::new(Some("Equipe"), None)));
+    assert_eq!(
+        got.folder_id,
+        ts::folder_at(&all, &Location::new(Some("Equipe"), None))
+    );
     // KB moves the file into a series
     fs::create_dir_all(root.join("Client/Suivi")).unwrap();
     fs::rename(root.join("Equipe/a.md"), root.join("Client/Suivi/a.md")).unwrap();
-    m.save(&got.with_export_path(Some("Client/Suivi/a.md".into()))).unwrap();
+    m.save(&got.with_export_path(Some("Client/Suivi/a.md".into())))
+        .unwrap();
     ts::sync(&f, &m, Some(root)).unwrap();
     let got = m.get(mt.id).unwrap();
-    assert_eq!((got.category.as_deref(), got.series.as_deref()), (Some("Client"), Some("Suivi")));
+    assert_eq!(
+        (got.category.as_deref(), got.series.as_deref()),
+        (Some("Client"), Some("Suivi"))
+    );
     // empty Equipe dir still on disk -> kept
     assert!(f.list().unwrap().iter().any(|x| x.name == "Equipe"));
 }
 
 #[test]
 fn create_rename_delete_act_on_the_disk() {
-    let d = tempfile::tempdir().unwrap(); let root = d.path();
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
     let st = Stores::new();
     let (f, m) = (st.folders(), st.meetings());
     let cat = ts::create_folder(&f, Some(root), "Equipe: RH", None).unwrap();
@@ -78,10 +95,16 @@ fn create_rename_delete_act_on_the_disk() {
     assert!(root.join("Equipe/Point/a.md").is_file());
     let got = m.get(mt.id).unwrap();
     assert_eq!(got.export_path.as_deref(), Some("Equipe/Point/a.md"));
-    assert_eq!((got.category.as_deref(), got.series.as_deref()), (Some("Equipe"), Some("Point")));
+    assert_eq!(
+        (got.category.as_deref(), got.series.as_deref()),
+        (Some("Equipe"), Some("Point"))
+    );
     // rename the series
     ts::rename_folder(&f, &m, Some(root), series.id, "Hebdo").unwrap();
-    assert_eq!(m.get(mt.id).unwrap().export_path.as_deref(), Some("Equipe/Hebdo/a.md"));
+    assert_eq!(
+        m.get(mt.id).unwrap().export_path.as_deref(),
+        Some("Equipe/Hebdo/a.md")
+    );
     // delete refused while non-empty
     assert!(ts::delete_folder(&f, &m, Some(root), series.id).is_err());
     assert!(ts::delete_folder(&f, &m, Some(root), cat.id).is_err());
@@ -95,7 +118,8 @@ fn create_rename_delete_act_on_the_disk() {
 
 #[test]
 fn a_foreign_file_blocks_the_deletion_and_a_name_clash_is_numbered() {
-    let d = tempfile::tempdir().unwrap(); let root = d.path();
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
     let st = Stores::new();
     let (f, m) = (st.folders(), st.meetings());
     let cat = ts::create_folder(&f, Some(root), "Equipe", None).unwrap();
@@ -106,23 +130,35 @@ fn a_foreign_file_blocks_the_deletion_and_a_name_clash_is_numbered() {
     fs::write(root.join("Equipe/a.md"), "other").unwrap();
     let moved = ts::set_meeting_folder(&f, &m, Some(root), mt.id, Some(cat.id)).unwrap();
     assert_eq!(moved.export_path.as_deref(), Some("Equipe/a-2.md"));
-    assert_eq!(fs::read_to_string(root.join("Equipe/a.md")).unwrap(), "other");
+    assert_eq!(
+        fs::read_to_string(root.join("Equipe/a.md")).unwrap(),
+        "other"
+    );
 }
 
 #[test]
 fn old_flat_folders_become_categories_and_their_files_move() {
-    let d = tempfile::tempdir().unwrap(); let root = d.path();
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
     let st = Stores::new();
     let (f, m) = (st.folders(), st.meetings());
     let old = f.create("Clients").unwrap();
     let mt = exported(&m, root, "a.md");
-    m.save(&m.get(mt.id).unwrap().with_folder(Some(old.id))).unwrap();
-    let unexported = m.create("U").unwrap().with_folder(Some(old.id)); m.save(&unexported).unwrap();
+    m.save(&m.get(mt.id).unwrap().with_folder(Some(old.id)))
+        .unwrap();
+    let unexported = m.create("U").unwrap().with_folder(Some(old.id));
+    m.save(&unexported).unwrap();
     ts::sync(&f, &m, Some(root)).unwrap();
     assert!(root.join("Clients/a.md").is_file());
     let got = m.get(mt.id).unwrap();
-    assert_eq!((got.category.as_deref(), got.folder_id), (Some("Clients"), Some(old.id)));
-    assert_eq!(m.get(unexported.id).unwrap().category.as_deref(), Some("Clients"));
+    assert_eq!(
+        (got.category.as_deref(), got.folder_id),
+        (Some("Clients"), Some(old.id))
+    );
+    assert_eq!(
+        m.get(unexported.id).unwrap().category.as_deref(),
+        Some("Clients")
+    );
     // idempotent
     ts::sync(&f, &m, Some(root)).unwrap();
     assert_eq!(f.list().unwrap().len(), 1);
@@ -130,7 +166,8 @@ fn old_flat_folders_become_categories_and_their_files_move() {
 
 #[test]
 fn a_folder_whose_directory_vanished_is_forgotten_only_when_empty() {
-    let d = tempfile::tempdir().unwrap(); let root = d.path();
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
     let st = Stores::new();
     let (f, m) = (st.folders(), st.meetings());
     ts::create_folder(&f, Some(root), "A", None).unwrap();
