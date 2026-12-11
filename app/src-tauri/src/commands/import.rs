@@ -201,9 +201,10 @@ pub async fn retranscribe_meeting(
     app: AppHandle,
     meeting_id: String,
     path: Option<String>,
+    confirm_overwrite: Option<bool>,
 ) -> Result<MeetingDto, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
-        retranscribe_meeting_blocking(&app, meeting_id, path)
+        retranscribe_meeting_blocking(&app, meeting_id, path, confirm_overwrite.unwrap_or(false))
     })
     .await
     .unwrap_or_else(|_| {
@@ -223,9 +224,12 @@ fn retranscribe_meeting_blocking(
     app: &AppHandle,
     meeting_id: String,
     path: Option<String>,
+    confirm_overwrite: bool,
 ) -> Result<MeetingDto, AppError> {
     let id = parse_meeting_id(&meeting_id)?;
     let state = app.state::<AppState>();
+    let zones = [crate::md_sync::TRANSCRIPT_ZONE.to_string()];
+    crate::md_import::guard_overwrite(state.store.as_ref(), id, &zones, confirm_overwrite)?;
 
     let session_slot = lock_session(&state)?;
     let recording_active = session_slot.is_some();
@@ -237,6 +241,9 @@ fn retranscribe_meeting_blocking(
     let _guard = state.import_guard()?;
 
     let result = run_retranscribe(app, &state, id, path);
+    if result.is_ok() {
+        crate::md_import::clear_file_edited(state.store.as_ref(), id, &zones);
+    }
     // End-of-operation STT idle-TTL restart — see `import_audio_blocking`.
     state.touch_stt_last_used();
     result
@@ -513,27 +520,43 @@ pub fn cancel_import(state: State<'_, AppState>) {
 /// `async fn` for the same reason as [`import_audio`]/[`retranscribe_meeting`]:
 /// model load plus the decode itself is easily seconds-scale.
 #[tauri::command]
-pub async fn diarize_meeting(app: AppHandle, meeting_id: String) -> Result<MeetingDto, AppError> {
-    tauri::async_runtime::spawn_blocking(move || diarize_meeting_blocking(&app, meeting_id))
-        .await
-        .unwrap_or_else(|_| {
-            Err(AppError::Store(
-                "diarize_meeting worker thread panicked".to_string(),
-            ))
-        })
+pub async fn diarize_meeting(
+    app: AppHandle,
+    meeting_id: String,
+    confirm_overwrite: Option<bool>,
+) -> Result<MeetingDto, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        diarize_meeting_blocking(&app, meeting_id, confirm_overwrite.unwrap_or(false))
+    })
+    .await
+    .unwrap_or_else(|_| {
+        Err(AppError::Store(
+            "diarize_meeting worker thread panicked".to_string(),
+        ))
+    })
 }
 
 /// Synchronous body of [`diarize_meeting`], run on a blocking-pool thread.
-fn diarize_meeting_blocking(app: &AppHandle, meeting_id: String) -> Result<MeetingDto, AppError> {
+fn diarize_meeting_blocking(
+    app: &AppHandle,
+    meeting_id: String,
+    confirm_overwrite: bool,
+) -> Result<MeetingDto, AppError> {
     let id = parse_meeting_id(&meeting_id)?;
     let state = app.state::<AppState>();
+    let zones = [crate::md_sync::TRANSCRIPT_ZONE.to_string()];
+    crate::md_import::guard_overwrite(state.store.as_ref(), id, &zones, confirm_overwrite)?;
 
     let recording_active = lock_session(&state)?.is_some();
     ingest::guard_import(state.import_busy(), recording_active)?;
     guard_import_vs_summary(state.summary_busy())?;
     let _guard = state.import_guard()?;
 
-    run_diarize(app, &state, id)
+    let result = run_diarize(app, &state, id);
+    if result.is_ok() {
+        crate::md_import::clear_file_edited(state.store.as_ref(), id, &zones);
+    }
+    result
 }
 
 /// RAII end-of-operation release for the cached speaker diarizer,
