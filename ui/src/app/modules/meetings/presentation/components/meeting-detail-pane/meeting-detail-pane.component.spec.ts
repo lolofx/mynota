@@ -1,3 +1,4 @@
+/* eslint max-lines: ["error", 420] */
 import { TestBed } from '@angular/core/testing';
 
 import type { Meeting } from '../../../core/models/meeting.model';
@@ -50,9 +51,11 @@ describe('MeetingDetailPaneComponent', () => {
   // The empty-pane prompt was replaced by <app-welcome-panel>; that
   // behavior is covered in meeting-detail-pane.component.welcome.spec.ts.
 
-  it('renders the heading, meta line, and defaults to the Transcript tab', () => {
+  it('renders the heading and meta line; the narrow default is the first template, not the transcript', () => {
     const fixture = createFixture();
     fixture.componentRef.setInput('meeting', meeting);
+    fixture.detectChanges();
+    fixture.componentInstance.selectTab('transcript');
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Standup');
@@ -99,6 +102,8 @@ describe('MeetingDetailPaneComponent', () => {
     fixture.componentRef.setInput('effectiveSystemSource', { id: 'system:all', name: 'All System Audio' });
     fixture.componentRef.setInput('finalizedSegments', [transcriptSegment({ startSec: 0, endSec: 1, text: 'Hi' })]);
     fixture.detectChanges();
+    fixture.componentInstance.selectTab('transcript');
+    fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-live-transcript')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-transcript-view')).toBeNull();
@@ -138,7 +143,7 @@ describe('MeetingDetailPaneComponent', () => {
     const fixture = createFixture();
     fixture.componentRef.setInput('meeting', meeting);
     fixture.componentRef.setInput('templates', [
-      { name: 'meeting-notes', description: 'A long sentence describing this template in full.', prompt: 'p', label: 'Notes', emoji: '📝' },
+      { name: 'meeting-notes', description: 'A long sentence describing this template in full.', prompt: 'p', label: 'Minutes', emoji: '📝' },
     ]);
     fixture.detectChanges();
 
@@ -288,6 +293,8 @@ describe('MeetingDetailPaneComponent', () => {
     const fixture = createFixture();
     fixture.componentRef.setInput('meeting', meeting);
     fixture.detectChanges();
+    fixture.componentInstance.selectTab('transcript');
+    fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-summary-language-picker')).toBeNull();
     expect(fixture.nativeElement.querySelector('.export-controls')).toBeTruthy();
@@ -322,6 +329,8 @@ describe('MeetingDetailPaneComponent', () => {
     it('requests a summary load when the active tab has a ref with no markdown and no cache entry yet', () => {
       const fixture = createFixture();
       fixture.componentRef.setInput('meeting', refOnlyMeeting);
+      fixture.detectChanges();
+      fixture.componentInstance.selectTab('transcript');
       fixture.detectChanges();
       const requests: { meetingId: string; template: string; language: string }[] = [];
       fixture.componentInstance.summaryLoadRequested.subscribe((request) => requests.push(request));

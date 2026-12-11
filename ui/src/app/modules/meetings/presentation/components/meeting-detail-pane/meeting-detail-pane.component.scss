@@ -297,3 +297,24 @@
   color: var(--color-text-disabled);
   cursor: not-allowed;
 }
+
+.edited-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: var(--color-warning, #d97706);
+  vertical-align: middle;
+}
+
+.edited-note {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--color-text-muted, inherit);
+}
+
+.combined-slot {
+  margin: 0 0 0.75rem;
+}

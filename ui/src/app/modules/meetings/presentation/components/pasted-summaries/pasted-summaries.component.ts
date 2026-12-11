@@ -30,7 +30,10 @@ export class PastedSummariesComponent {
   readonly added = output<PastedSummaryDraft>();
   readonly removed = output<number>();
 
+  /** Hosted in a tab or panel of its own: always open, without the fold button. */
+  readonly embedded = input(false);
   protected readonly open = signal(false);
+  protected readonly shown = computed(() => this.embedded() || this.open());
   protected readonly pasting = signal(false);
   protected readonly label = signal('');
   protected readonly markdown = signal('');

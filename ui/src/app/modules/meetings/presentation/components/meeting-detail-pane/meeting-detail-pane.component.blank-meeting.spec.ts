@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { setViewportWidth } from '../../../application/testing/viewport.helper';
 
 import type { Meeting } from '../../../core/models/meeting.model';
 import { toMeetingId } from '../../../core/models/meeting.model';
@@ -32,6 +33,10 @@ describe('isBlankMeeting', () => {
 
 /** P5: a meeting created without audio hides the audio-only actions and offers to record. */
 describe('MeetingDetailPaneComponent without audio', () => {
+  // P6: the narrow default tab is no longer the transcript; the wide layout shows both columns.
+  beforeEach(() => setViewportWidth(1400));
+  afterEach(() => setViewportWidth(1024));
+
   const create = (selected: Meeting, recordingState = 'idle') => {
     const fixture = TestBed.createComponent(MeetingDetailPaneComponent);
     fixture.componentRef.setInput('modelsReady', true);
