@@ -182,7 +182,9 @@ fn export_locked(
     let (meeting, markdown) = render_contract(store, id)?;
     let target = classement::Location::new(meeting.category.as_deref(), meeting.series.as_deref())
         .file(&file_name(&meeting));
-    classement::check_length(folder, &target).map_err(AppError::Path)?;
+    if meeting.export_path.is_none() {
+        classement::check_length(folder, &target).map_err(AppError::Path)?;
+    }
     let outcome = export_link::write_export(
         folder,
         meeting.export_path.as_deref(),
@@ -366,6 +368,13 @@ pub fn sync_from_file_in(
 ) -> Result<crate::md_import::SyncReport, AppError> {
     let _guard = EXPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     crate::md_import::sync_locked(store, id, folder, only_notes)
+}
+
+/// Runs `work` with the export lock held: no export writes a file while a
+/// folder or a meeting is being moved (P4).
+pub fn with_export_lock<T>(work: impl FnOnce() -> T) -> T {
+    let _guard = EXPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    work()
 }
 
 /// Exports `id` when an export folder is configured. Call it right after a
