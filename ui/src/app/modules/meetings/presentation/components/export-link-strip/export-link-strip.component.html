@@ -31,12 +31,15 @@
     @if (unmarked()) {
       <p class="warning unmarked" role="alert">{{ 'exportLink.unmarked' | transloco }}</p>
     }
+    @if (legacy()) {
+      <p class="warning legacy" role="status">{{ 'exportLink.legacy' | transloco }}</p>
+    }
     @if (modifiedZones().length > 0) {
       <div class="warning modified" role="status">
         <span>{{ 'exportLink.modified' | transloco }}</span>
         <ul>
           @for (zone of modifiedZones(); track zone) {
-            <li>{{ zoneKey(zone) | transloco }}</li>
+            <li>{{ zoneKey(zone) | transloco: zoneParams(zone) }}</li>
           }
         </ul>
       </div>

@@ -40,19 +40,30 @@ In **Settings > Markdown export**, choose a folder. Each meeting then becomes on
 title: Point projet
 date: 2026-10-27T14:30:00
 duration: 00:42:10
-speakers: [Me, Others 1, Others 2]
+speakers:
+  - Me
+  - Others 1
+sources:
+  - audio
 status: to-summarize
 mynota_id: 3f2b8c1e-0000-0000-0000-000000000000
+mynota_format: 2
 ---
 
-<!-- mynota:begin transcript -->
+<!-- mynota:begin summary:meeting-notes -->
+<!-- mynota:end summary:meeting-notes -->
+
+(... one empty block per summary model, then notes and pasted summaries ...)
+
+<!-- mynota:begin transcript:audio -->
+## Transcript (audio)
+
 [00:00:04] Me: Bonjour à tous.
 [00:00:07] Others 1: Bonjour, on commence par le planning.
-<!-- mynota:end transcript -->
-
-<!-- mynota:begin summary -->
-<!-- mynota:end summary -->
+<!-- mynota:end transcript:audio -->
 ```
+
+The full format, block by block, is in [markdown-format.md](markdown-format.md) ([ADR 0025](adr/0025-markdown-file-as-source-of-truth.md)): the file is the data, and what a knowledge base writes in it is never overwritten.
 
 The first file name is `YYYY-MM-DD_hh-mm_title.md`. After that the meeting remembers its file, so renaming the meeting does not leave a second copy behind. The reasons for each choice are in [ADR 0019](adr/0019-markdown-export-contract-and-export-folder.md) and [ADR 0022](adr/0022-meeting-hub-notes-and-linked-export.md).
 
@@ -71,7 +82,7 @@ You can also export one meeting by hand from the library, as Markdown or JSON.
 
 ## My notes
 
-Under each meeting, **My notes** opens a panel with a quick-note line and a free Markdown text. A quick note is stamped with the time of the talk: the recording clock while you record, or the playback position once you listen to the audio (for a talk played on the computer, record it as system audio like a meeting). The text is saved a moment after you stop typing, kept in its own file (so re-transcribing or summarizing never touches it) and exported as the last block of the Markdown file, under `## My notes`. Dictate with any tool that types into a field. The **Preview** tab shows the notes as formatted Markdown (headings, lists, quotes, code, tables).
+Under each meeting, **My notes** opens a panel with a quick-note line and a free Markdown text. A quick note is stamped with the time of the talk: the recording clock while you record, or the playback position once you listen to the audio (for a talk played on the computer, record it as system audio like a meeting). The text is saved a moment after you stop typing, kept in its own file (so re-transcribing or summarizing never touches it) and exported in its own block of the Markdown file (`notes`, under `## Notes`). Dictate with any tool that types into a field. The **Preview** tab shows the notes as formatted Markdown (headings, lists, quotes, code, tables).
 
 ## Archiving
 
@@ -102,7 +113,7 @@ In **Settings > Free disk space**, choose an age (30 days to a year): the app sh
 
 ## Pasted summaries
 
-Under **My notes**, **Pasted summaries** keeps a summary you wrote or obtained elsewhere, for example from an assistant. Give it a label (the assistant's name, say), paste the text, keep it. It is stored with the meeting, shown rendered, never regenerated, and not removed by anything the app does to generated summaries. It is exported in the summary block under `## Summary: <label>`, after the generated ones.
+Under **My notes**, **Pasted summaries** keeps a summary you wrote or obtained elsewhere, for example from an assistant. Give it a label (the assistant's name, say), paste the text, keep it. It is stored with the meeting, shown rendered, never regenerated, and not removed by anything the app does to generated summaries. It is exported in its own block (`pasted:<n>`, under `## <label>`), after the notes.
 
 The summary template that used to be called **Notes** is now **Minutes** (**Compte rendu** in French).
 

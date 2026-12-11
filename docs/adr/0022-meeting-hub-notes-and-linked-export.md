@@ -1,6 +1,6 @@
 # ADR 0022: Meeting Hub, Personal Notes and a Linked Export
 
-**Status**: Accepted, implemented on the `win/hub-*` branches (Windows fork), recipe pending
+**Status**: Accepted, implemented on the `win/hub-*` branches (Windows fork), recipe pending. Superseded in part by [ADR 0025](0025-markdown-file-as-source-of-truth.md) (export layout and what the app may overwrite)
 **Date**: 2026-11-02
 **Builds on**: [ADR 0019: Markdown Export Contract and Export Folder](0019-markdown-export-contract-and-export-folder.md), [ADR 0021: Optional Summary Server](0021-optional-summary-server-on-the-local-network.md)
 **Context**: Mynota records, transcribes and summarizes. The user wants it to be the one place that holds everything about a meeting, a web conference or a technical talk played on the computer (all three are captured the same way, as system audio): the transcript, the summaries (a local model, a server, or text pasted from an outside assistant), the user's own notes taken while listening, and a Markdown export in a note vault such as Obsidian. Four gaps stand in the way:
@@ -42,7 +42,7 @@ A meeting can hold a summary pasted by the user under a label of their choice (f
 
 ### 5. Export layout and what the app may overwrite
 
-Order: front matter, transcript, summaries, notes. The transcript stays first, as in ADR 0019, so existing consumers of the file keep working. Front matter additions are `mynota_id` and `status` (`to-summarize`, `summarized`, `archived`).
+*Superseded by ADR 0025: the order is now summaries, notes, pasted summaries, then transcripts, one block per section.* Order: front matter, transcript, summaries, notes. The transcript stays first, as in ADR 0019, so existing consumers of the file keep working. Front matter additions are `mynota_id` and `status` (`to-summarize`, `summarized`, `archived`).
 
 Each generated block sits between HTML comment markers (`<!-- mynota:begin transcript -->` … `<!-- mynota:end transcript -->`, same for `summary` and `notes`). A re-export **rewrites only the marked blocks**; any text the user adds outside them in the vault is preserved. Without markers (a file written before this change, or markers removed), the export refuses to overwrite and asks the user to relink or recreate.
 
