@@ -51,6 +51,8 @@ describe('MeetingDetailPaneComponent — transcript segment editing', () => {
     const fixture = createFixture();
     fixture.componentRef.setInput('recordingState', 'recording');
     fixture.detectChanges();
+    fixture.componentInstance.selectTab('transcript');
+    fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-live-transcript')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-transcript-view')).toBeNull();
@@ -58,6 +60,8 @@ describe('MeetingDetailPaneComponent — transcript segment editing', () => {
 
   it('re-emits segmentEdited from the transcript view in the narrow layout', () => {
     const fixture = createFixture();
+    fixture.componentInstance.selectTab('transcript');
+    fixture.detectChanges();
     const emitted: TranscriptSegmentEdit[] = [];
     fixture.componentInstance.segmentEdited.subscribe((edit) => emitted.push(edit));
 

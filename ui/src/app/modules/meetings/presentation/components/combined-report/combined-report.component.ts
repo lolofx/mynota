@@ -36,7 +36,10 @@ export class CombinedReportComponent {
   readonly copyRequested = output<void>();
   readonly importRequested = output<string>();
 
+  /** Hosted in a tab or panel of its own: always open, without the fold button. */
+  readonly embedded = input(false);
   protected readonly open = signal(false);
+  protected readonly shown = computed(() => this.embedded() || this.open());
   protected readonly importing = signal(false);
   protected readonly text = signal('');
   protected readonly canRun = computed(() => this.selected().length > 0 && !this.working());

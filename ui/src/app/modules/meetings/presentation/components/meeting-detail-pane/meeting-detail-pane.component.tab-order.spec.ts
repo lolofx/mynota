@@ -18,7 +18,7 @@ describe('MeetingDetailPaneComponent — summary tab order', () => {
     { name: 'action-items', description: 'Action items', prompt: 'p', label: 'Action Items', emoji: '✅' },
     { name: 'decisions', description: 'Decisions', prompt: 'p', label: 'Decisions', emoji: '⚖️' },
     { name: 'key-points', description: 'Key points', prompt: 'p', label: 'Key Points', emoji: '🔑' },
-    { name: 'meeting-notes', description: 'Meeting notes', prompt: 'p', label: 'Notes', emoji: '📝' },
+    { name: 'meeting-notes', description: 'Meeting notes', prompt: 'p', label: 'Minutes', emoji: '📝' },
   ];
 
   const meeting: Meeting = {

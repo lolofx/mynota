@@ -50,8 +50,22 @@
         [attr.title]="'meetings.transcript' | transloco"
         (click)="selectTab(transcriptTab)"
       >
-        {{ transcriptTabLabel() }}
+        {{ transcriptTabLabel() }}@if (editedTabSet().has(transcriptTab)) {<span class="edited-dot" [title]="'detail.editedInFile' | transloco"></span>}
       </button>
+    }
+    @if (showNotesTab()) {
+      <span class="tab-wrap" [class.is-active]="summarySelectionTab() === notesTab">
+        <button
+          type="button"
+          role="tab"
+          class="tab tab-notes"
+          [class.active]="summarySelectionTab() === notesTab"
+          [attr.aria-selected]="summarySelectionTab() === notesTab"
+          (click)="selectTab(notesTab)"
+        >
+          {{ 'detail.tabNotes' | transloco }}@if (editedTabSet().has(notesTab)) {<span class="edited-dot" [title]="'detail.editedInFile' | transloco"></span>}
+        </button>
+      </span>
     }
     @for (template of displayTemplates(); track template.name) {
       <span class="tab-wrap" [class.is-active]="summarySelectionTab() === template.name">
@@ -64,7 +78,7 @@
           [title]="templateDescription(template)"
           (click)="selectTab(template.name)"
         >
-          {{ templateLabel(template) }}
+          {{ templateLabel(template) }}@if (editedTabSet().has(template.name)) {<span class="edited-dot" [title]="'detail.editedInFile' | transloco"></span>}
         </button>
         <button
           type="button"
@@ -78,9 +92,34 @@
         </button>
       </span>
     }
+    @if (showPastedTab()) {
+      <span class="tab-wrap" [class.is-active]="summarySelectionTab() === pastedTab">
+        <button
+          type="button"
+          role="tab"
+          class="tab tab-pasted"
+          [class.active]="summarySelectionTab() === pastedTab"
+          [attr.aria-selected]="summarySelectionTab() === pastedTab"
+          (click)="selectTab(pastedTab)"
+        >
+          {{ 'detail.tabPasted' | transloco }}@if (editedTabSet().has(pastedTab)) {<span class="edited-dot" [title]="'detail.editedInFile' | transloco"></span>}
+        </button>
+      </span>
+    }
   </nav>
 
   <div class="actions-row">
+    @if (showCombined()) {
+      <button
+        type="button"
+        class="combined-toggle"
+        [attr.aria-expanded]="combinedOpen()"
+        [attr.title]="'detail.generateCombinedTitle' | transloco"
+        (click)="combinedOpen.set(!combinedOpen())"
+      >
+        {{ 'detail.generateCombined' | transloco }}
+      </button>
+    }
     <div class="export-controls">
       <select
         class="export-format"
@@ -108,6 +147,10 @@
       </button>
     </div>
   </div>
+
+  @if (showCombined() && combinedOpen()) {
+    <div class="combined-slot"><ng-content select="[slot=combined]" /></div>
+  }
 
   @if (hasDroppedAudio()) {
     <div class="degraded-audio-warning" role="alert">
@@ -152,6 +195,9 @@
 
   <ng-template #transcriptContent>
     <div class="pane-toolbar-transcript">
+      @if (!isNarrow() && editedTabSet().has(transcriptTab)) {
+        <span class="edited-note"><span class="edited-dot"></span> {{ 'detail.editedInFile' | transloco }}</span>
+      }
       @if (canRecordAudio()) {
         <button
           type="button"
@@ -262,6 +308,11 @@
   </ng-template>
 
   <ng-template #summaryContent>
+    @if (summarySelectionTab() === notesTab) {
+      <ng-content select="[slot=notes]" />
+    } @else if (summarySelectionTab() === pastedTab) {
+      <ng-content select="[slot=pasted]" />
+    } @else {
     @if (summarySelectionTab() !== transcriptTab) {
       <div class="pane-toolbar-summary">
         <!-- Meaningless on Transcript: Parakeet auto-detects the spoken
@@ -408,6 +459,7 @@
         (resetRequested)="onTemplatePromptReset()"
         (cancelled)="closeTemplateSettings()"
       />
+    }
     }
   </ng-template>
 }

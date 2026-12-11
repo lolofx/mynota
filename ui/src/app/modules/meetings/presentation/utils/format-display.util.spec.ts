@@ -99,7 +99,7 @@ describe('formatTemplateLabel', () => {
       name: 'meeting-notes',
       description: 'A long, human-written sentence describing this template in detail.',
       prompt: 'p',
-      label: 'Notes',
+      label: 'Minutes',
       emoji: '📝',
     });
 
@@ -109,7 +109,7 @@ describe('formatTemplateLabel', () => {
 
   it('composes emoji + label when both are present', () => {
     expect(
-      formatTemplateLabel({ name: 'meeting-notes', description: 'ignored', prompt: 'p', label: 'Notes', emoji: '📝' }),
+      formatTemplateLabel({ name: 'meeting-notes', description: 'ignored', prompt: 'p', label: 'Minutes', emoji: '📝' }),
     ).toBe('📝 Minutes');
   });
 
@@ -120,7 +120,7 @@ describe('formatTemplateLabel', () => {
   });
 
   it('falls back to the generic emoji + label when only label is present', () => {
-    expect(formatTemplateLabel({ name: 'meeting-notes', description: 'ignored', prompt: 'p', label: 'Notes' })).toBe(
+    expect(formatTemplateLabel({ name: 'meeting-notes', description: 'ignored', prompt: 'p', label: 'Minutes' })).toBe(
       '🗒️ Minutes',
     );
   });

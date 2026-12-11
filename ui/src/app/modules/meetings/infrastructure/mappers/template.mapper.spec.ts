@@ -68,7 +68,7 @@ describe('mapTemplateDtoToDomain', () => {
       description: 'A long, human-written sentence that must never appear in the tab caption.',
       prompt: 'Notes: {transcript}',
       section_schema: null,
-      label: 'Notes',
+      label: 'Minutes',
       emoji: '📝',
     });
 

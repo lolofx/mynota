@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { setViewportWidth } from '../../../application/testing/viewport.helper';
 import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
 
@@ -23,6 +24,10 @@ class MockMeetingsFacade {
  * project's 400-line cap (same pattern as `meeting-detail-pane.component.welcome.spec.ts`).
  */
 describe('MeetingDetailPaneComponent import/re-transcribe', () => {
+  // P6: the narrow default tab is no longer the transcript; the wide layout shows both columns.
+  beforeEach(() => setViewportWidth(1400));
+  afterEach(() => setViewportWidth(1024));
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [MeetingDetailPaneComponent, AudioPlayerComponent],
@@ -240,7 +245,10 @@ describe('MeetingDetailPaneComponent import/re-transcribe', () => {
   });
 
   it('renders the re-ingest controls above the transcript, not in the top actions row (narrow)', () => {
+    setViewportWidth(1024);
     const fixture = createFixture();
+    fixture.componentInstance.selectTab('transcript');
+    fixture.detectChanges();
 
     const actionsRow: HTMLElement = fixture.nativeElement.querySelector('.actions-row');
     expect(actionsRow.querySelector('.reingest-controls')).toBeNull();
@@ -258,6 +266,7 @@ describe('MeetingDetailPaneComponent import/re-transcribe', () => {
   });
 
   it('renders the summary-language picker above the summary, not in the top actions row (narrow)', () => {
+    setViewportWidth(1024);
     const fixture = createFixture();
     fixture.componentInstance.selectTab('key-points');
     fixture.detectChanges();

@@ -474,6 +474,11 @@
     "closeSettings": "Close settings"
   },
   "detail": {
+    "tabNotes": "My notes",
+    "tabPasted": "Pasted summaries",
+    "editedInFile": "Edited in the file",
+    "generateCombined": "Generate…",
+    "generateCombinedTitle": "Combined report from several summary types",
     "captureMicrophone": "Microphone",
     "captureSystem": "System audio",
     "captureMixed": "Mic + system",

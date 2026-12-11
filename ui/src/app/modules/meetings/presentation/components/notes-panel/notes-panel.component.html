@@ -1,12 +1,14 @@
 <section class="notes-panel" [class.is-open]="open()">
-  <button type="button" class="toggle" [attr.aria-expanded]="open()" (click)="toggle()">
-    <span aria-hidden="true">{{ open() ? '▾' : '▸' }}</span>
-    {{ 'notes.title' | transloco }}
-    @if (saving()) {
-      <span class="saving">{{ 'notes.saving' | transloco }}</span>
-    }
-  </button>
-  @if (open()) {
+  @if (!embedded()) {
+    <button type="button" class="toggle" [attr.aria-expanded]="open()" (click)="toggle()">
+      <span aria-hidden="true">{{ open() ? '▾' : '▸' }}</span>
+      {{ 'notes.title' | transloco }}
+      @if (saving()) {
+        <span class="saving">{{ 'notes.saving' | transloco }}</span>
+      }
+    </button>
+  }
+  @if (shown()) {
     <form class="quick" (submit)="$event.preventDefault(); add()">
       @if (stamp(); as at) {
         <span class="stamp" [title]="'notes.stampHint' | transloco">[{{ at }}]</span>
