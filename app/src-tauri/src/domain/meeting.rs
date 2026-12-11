@@ -4,7 +4,7 @@
 //! Every mutation returns a new `Meeting` rather than mutating in place —
 //! there are no `&mut self` setters on this type.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -127,6 +127,18 @@ pub struct Meeting {
     /// letting it guess. `#[serde(default)]` keeps older files loading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_speakers: Option<u8>,
+    /// Tags read from the exported file (`tags` key, written by the knowledge
+    /// base), a cache for the display. `#[serde(default)]` keeps older files
+    /// loading.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Zones whose content was last written in the exported file, not in the
+    /// app (`block:transcript:audio`, `block:summary:<model>`). Replacing one
+    /// (re-transcribe, regenerate) asks for confirmation first; the entry is
+    /// cleared when the app rewrites the zone. `#[serde(default)]` keeps older
+    /// files loading.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub file_edited: BTreeSet<String>,
 }
 
 /// Languages a meeting can be tagged with (ISO 639-1), all handled by the
@@ -172,6 +184,51 @@ impl Meeting {
             audio_purged: false,
             audio_language: None,
             expected_speakers: None,
+            tags: Vec::new(),
+            file_edited: BTreeSet::new(),
+        }
+    }
+
+    /// Returns a copy of this meeting with the title, date, language and
+    /// archived flag read from the exported file (`None` keeps the current).
+    pub fn with_file_header(
+        &self,
+        title: Option<String>,
+        created_at: Option<OffsetDateTime>,
+        language: Option<Option<String>>,
+        archived: Option<bool>,
+    ) -> Self {
+        Self {
+            title: title.unwrap_or_else(|| self.title.clone()),
+            created_at: created_at.unwrap_or(self.created_at),
+            audio_language: language
+                .map(|l| normalize_audio_language(l.as_deref()))
+                .unwrap_or_else(|| self.audio_language.clone()),
+            archived: archived.unwrap_or(self.archived),
+            ..self.clone()
+        }
+    }
+
+    /// Returns a copy of this meeting with `tags` replaced.
+    pub fn with_tags(&self, tags: Vec<String>) -> Self {
+        Self {
+            tags,
+            ..self.clone()
+        }
+    }
+
+    /// Returns a copy of this meeting with `zone` marked as written in the
+    /// exported file (`true`) or rewritten by the app (`false`).
+    pub fn with_file_edited(&self, zone: &str, edited: bool) -> Self {
+        let mut file_edited = self.file_edited.clone();
+        if edited {
+            file_edited.insert(zone.to_string());
+        } else {
+            file_edited.remove(zone);
+        }
+        Self {
+            file_edited,
+            ..self.clone()
         }
     }
 

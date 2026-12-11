@@ -18,8 +18,11 @@ pub mod export_debounce;
 pub mod export_link;
 pub mod export_zones;
 pub mod ingest;
+pub mod initial_export;
 pub mod md_format;
+pub mod md_import;
 pub mod md_parse;
+pub mod md_sync;
 pub mod menu;
 pub mod model_init;
 pub mod paths;
@@ -200,6 +203,9 @@ pub fn run() {
             commands::export::recreate_export,
             commands::export::unlink_export,
             commands::export::rescan_export_folder,
+            commands::export::sync_meeting_from_export,
+            commands::export::start_initial_export,
+            commands::export::initial_export_progress,
             commands::notes::get_meeting_notes,
             commands::notes::set_meeting_notes,
             commands::notes::append_meeting_note,
