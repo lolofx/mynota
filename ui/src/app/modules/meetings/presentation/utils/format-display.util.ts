@@ -86,7 +86,7 @@ const STOCK_TEMPLATE_TEXT: Readonly<Record<string, Readonly<Record<'label' | 'de
     description: 'Extract concrete action items with an owner and due date where mentioned.',
   },
   'meeting-notes': {
-    label: 'Notes',
+    label: 'Minutes',
     description: 'Produce a full set of meeting notes: an overall summary, a discussion narrative, and a list of decisions.',
   },
   decisions: {
