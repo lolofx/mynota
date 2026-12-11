@@ -28,6 +28,19 @@
         </div>
       }
     }
+    @if (unmarked()) {
+      <p class="warning unmarked" role="alert">{{ 'exportLink.unmarked' | transloco }}</p>
+    }
+    @if (modifiedZones().length > 0) {
+      <div class="warning modified" role="status">
+        <span>{{ 'exportLink.modified' | transloco }}</span>
+        <ul>
+          @for (zone of modifiedZones(); track zone) {
+            <li>{{ zoneKey(zone) | transloco }}</li>
+          }
+        </ul>
+      </div>
+    }
     @if (error(); as message) {
       <p class="error" role="alert">{{ message }}</p>
     }

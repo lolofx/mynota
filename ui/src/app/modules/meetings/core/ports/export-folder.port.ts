@@ -5,6 +5,10 @@ export interface ExportLink {
   readonly state: ExportLinkState;
   /** Absolute path of the file, only while `state` is `linked`. */
   readonly path: string | null;
+  /** The linked file lost its Mynota markers: the app refuses to write into it. */
+  readonly unmarked?: boolean;
+  /** Zones of the file edited outside Mynota (`block:summary`, `key:status`...) and left alone. */
+  readonly modified?: readonly string[];
 }
 
 /**

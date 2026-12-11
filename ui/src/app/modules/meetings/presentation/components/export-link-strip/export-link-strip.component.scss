@@ -50,3 +50,31 @@
   margin: 0;
   color: var(--color-danger-text);
 }
+
+.warning {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--color-text);
+  border-left: 3px solid var(--color-warning, var(--color-border));
+  padding-left: var(--space-2);
+}
+
+.modified {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.modified ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modified li {
+  font-weight: 600;
+}

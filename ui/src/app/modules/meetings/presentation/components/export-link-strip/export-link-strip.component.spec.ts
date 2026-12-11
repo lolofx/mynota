@@ -63,4 +63,32 @@ describe('ExportLinkStripComponent', () => {
     expect((el.querySelector('.relink') as HTMLButtonElement).disabled).toBe(true);
     expect(el.querySelector('.error')?.textContent).toContain('another meeting');
   });
+
+  it('says which zones were edited in the knowledge base and are left alone', () => {
+    const el = render({
+      state: 'linked',
+      path: '/notes/a.md',
+      unmarked: false,
+      modified: ['block:summary', 'key:status'],
+    });
+
+    const banner = el.querySelector('.modified');
+    expect(banner).not.toBeNull();
+    expect(banner?.querySelectorAll('li').length).toBe(2);
+    expect(el.querySelector('.unmarked')).toBeNull();
+  });
+
+  it('warns when the linked file lost its markers and is therefore left untouched', () => {
+    const el = render({ state: 'linked', path: '/notes/a.md', unmarked: true, modified: [] });
+
+    expect(el.querySelector('.unmarked')).not.toBeNull();
+    expect(el.querySelector('.modified')).toBeNull();
+  });
+
+  it('shows no warning for a file that is up to date', () => {
+    const el = render({ state: 'linked', path: '/notes/a.md', unmarked: false, modified: [] });
+
+    expect(el.querySelector('.modified')).toBeNull();
+    expect(el.querySelector('.unmarked')).toBeNull();
+  });
 });
