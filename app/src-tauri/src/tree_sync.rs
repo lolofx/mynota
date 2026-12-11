@@ -99,7 +99,13 @@ pub fn sync(
                 let updated = meeting.with_location(location.category, location.series);
                 meetings.save(&updated)?;
             }
-        } else if meeting.category.is_none() && meeting.folder_id.is_some() {
+        } else if meeting.category.is_none()
+            && meeting.folder_id.is_some()
+            && meeting
+                .export_path
+                .as_deref()
+                .is_some_and(|p| !p.contains('/'))
+        {
             if let Some(location) = meeting
                 .folder_id
                 .and_then(|id| location_of_folder(&all, id))
@@ -113,9 +119,13 @@ pub fn sync(
     let list = meetings.list()?;
 
     if let Some(root) = root.filter(|r| r.is_dir()) {
+        let safe = |name: &str| classement::sanitize_segment(name).as_deref() == Some(name);
         for (category, series) in classement::scan_tree(root) {
+            if !safe(&category) {
+                continue;
+            }
             ensure_folders(folders, &mut all, &Location::new(Some(&category), None))?;
-            for name in series {
+            for name in series.into_iter().filter(|n| safe(n)) {
                 ensure_folders(
                     folders,
                     &mut all,
@@ -136,9 +146,13 @@ pub fn sync(
             || location.category != meeting.category
             || location.series != meeting.series
         {
-            let mut updated = meeting.with_location(location.category, location.series);
-            updated = updated.with_folder(folder_id);
-            meetings.save(&updated)?;
+            // Read again: a save made since the listing must not be lost.
+            let current = meetings.get(meeting.id)?;
+            meetings.save(
+                &current
+                    .with_location(location.category, location.series)
+                    .with_folder(folder_id),
+            )?;
         }
     }
 
