@@ -17,10 +17,11 @@ export interface ImportProgress {
  */
 export abstract class AudioImportPort {
   abstract importFile(path: string, title?: string): Promise<Meeting>;
-  abstract retranscribe(id: MeetingId, path?: string): Promise<Meeting>;
+  /** `confirmOverwrite`: replace a transcript corrected in the exported file (else rejects with EDITED_IN_FILE). */
+  abstract retranscribe(id: MeetingId, path?: string, confirmOverwrite?: boolean): Promise<Meeting>;
   abstract cancel(): Promise<void>;
   /** User-triggered speaker detection over an already-recorded meeting's system-audio track; see `diarize_meeting`. */
-  abstract diarize(id: MeetingId): Promise<Meeting>;
+  abstract diarize(id: MeetingId, confirmOverwrite?: boolean): Promise<Meeting>;
   abstract progress(): Observable<ImportProgress>;
   abstract errors(): Observable<{ readonly code: string; readonly message: string }>;
 }

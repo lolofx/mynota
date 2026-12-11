@@ -13,7 +13,7 @@ import { AudioImportPort } from '../../core/ports/audio-import.port';
 export class DiarizeMeetingUseCase {
   private readonly audioImport = inject(AudioImportPort);
 
-  async diarize(id: MeetingId): Promise<Meeting> {
-    return this.audioImport.diarize(id);
+  async diarize(id: MeetingId, confirmOverwrite?: boolean): Promise<Meeting> {
+    return confirmOverwrite === true ? this.audioImport.diarize(id, true) : this.audioImport.diarize(id);
   }
 }

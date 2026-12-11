@@ -31,6 +31,8 @@ export function mapMeetingDtoToDomain(dto: MeetingDto): Meeting {
     ...(dto.transcriptionPending === true ? { transcriptionPending: true } : {}),
     ...(dto.audioLanguage ? { audioLanguage: dto.audioLanguage } : {}),
     ...(dto.expectedSpeakers ? { expectedSpeakers: dto.expectedSpeakers } : {}),
+    ...(dto.tags && dto.tags.length > 0 ? { tags: dto.tags } : {}),
+    ...(dto.fileEdited && dto.fileEdited.length > 0 ? { fileEdited: dto.fileEdited } : {}),
   };
 }
 

@@ -1,7 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 
-import type { ExportLink } from '../../core/ports/export-folder.port';
+import type { ExportLink, InitialExportProgress } from '../../core/ports/export-folder.port';
 import { ExportFolderPort } from '../../core/ports/export-folder.port';
+
+/** Pause between two reads of the first-export progress. */
+export const INITIAL_EXPORT_POLL_MS = 500;
 
 /**
  * State and actions for the Markdown export folder (PRD R5). Kept apart from
@@ -36,6 +39,83 @@ export class ExportFolderFacade {
   readonly link = this.linkState.asReadonly();
   /** Message of the last failed relink, recreate or unlink; `null` once the next one starts. */
   readonly linkError = this.linkErrorState.asReadonly();
+
+  private readonly initialDoneState = signal<boolean | undefined>(undefined);
+  private readonly progressState = signal<InitialExportProgress | null>(null);
+  private syncing = false;
+  private polling = false;
+
+  /** Whether every meeting was exported to the current folder; `undefined` until read. */
+  readonly initialDone = this.initialDoneState.asReadonly();
+  /** Progress of the first export of every meeting; `null` when none ran in this session. */
+  readonly progress = this.progressState.asReadonly();
+
+  /**
+   * Reads the exported file of `meetingId` back into the meeting. Resolves
+   * true only when the meeting changed (the caller then reloads it). One read
+   * at a time; a failure counts as "no change" so a missing file never
+   * disturbs the screen.
+   */
+  async syncFromExport(meetingId: string): Promise<boolean> {
+    if (this.syncing || !this.folderState()) {
+      return false;
+    }
+    this.syncing = true;
+    try {
+      return (await this.port.syncFromExport(meetingId)).changed;
+    } catch {
+      return false;
+    } finally {
+      this.syncing = false;
+    }
+  }
+
+  /** Reads the folder and whether the first export is done; starts it when a folder is set but nothing was exported yet. */
+  async init(): Promise<void> {
+    await this.load();
+    if (this.folderState()) {
+      this.initialDoneState.set(await this.safeInitialDone());
+      if (this.initialDoneState() === false) {
+        await this.startInitialExport();
+      }
+    }
+  }
+
+  /** Starts exporting every meeting and follows it until it finishes; failures stay listed in `progress`. */
+  async startInitialExport(): Promise<void> {
+    if (this.polling) {
+      return;
+    }
+    this.polling = true;
+    try {
+      await this.port.startInitialExport();
+      let current = await this.port.initialExportProgress();
+      this.progressState.set(current);
+      while (!current.finished) {
+        await new Promise((resolve) => setTimeout(resolve, INITIAL_EXPORT_POLL_MS));
+        current = await this.port.initialExportProgress();
+        this.progressState.set(current);
+      }
+      this.initialDoneState.set(true);
+    } catch (error) {
+      this.errorState.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  /** Closes the finished first-export report. */
+  dismissProgress(): void {
+    this.progressState.set(null);
+  }
+
+  private async safeInitialDone(): Promise<boolean> {
+    try {
+      return await this.port.initialExportDone();
+    } catch {
+      return true;
+    }
+  }
 
   /** Reads the export state of `meetingId`; `null` clears it (no meeting shown). */
   async refreshLink(meetingId: string | null): Promise<void> {
@@ -100,13 +180,19 @@ export class ExportFolderFacade {
     });
   }
 
-  /** Sets the folder, or turns exporting off with `null`. */
-  choose(folder: string | null): Promise<void> {
-    return this.run(async () => {
+  /** Sets the folder, or turns exporting off with `null`; a new folder starts the first export of every meeting. */
+  async choose(folder: string | null): Promise<void> {
+    await this.run(async () => {
       await this.port.set(folder);
       // Read back: the backend stores the trimmed, validated form.
       this.folderState.set(await this.port.get());
     });
+    if (folder !== null && this.errorState() === null) {
+      this.initialDoneState.set(await this.safeInitialDone());
+      if (this.initialDoneState() === false) {
+        await this.startInitialExport();
+      }
+    }
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

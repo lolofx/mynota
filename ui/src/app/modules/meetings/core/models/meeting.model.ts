@@ -32,6 +32,10 @@ export interface Meeting {
   readonly audioLanguage?: string;
   /** Remote speakers announced before recording; absent when unspecified. */
   readonly expectedSpeakers?: number;
+  /** Tags of the exported file; absent when none. */
+  readonly tags?: readonly string[];
+  /** Zones last written in the exported file; absent when none. */
+  readonly fileEdited?: readonly string[];
 }
 
 /**

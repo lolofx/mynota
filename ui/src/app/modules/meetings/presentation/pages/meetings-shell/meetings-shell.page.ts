@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", 413] */
+/* eslint max-lines: ["error", 426] */
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -28,6 +28,8 @@ import { ExportLinkStripComponent } from '../../components/export-link-strip/exp
 import { SettingsComponent } from '../../components/settings/settings.component';
 import { SidebarSplitterComponent } from '../../components/sidebar-splitter/sidebar-splitter.component';
 import { UpdateBannerComponent } from '../../components/update-banner/update-banner.component';
+import { ExportFolderGateComponent } from '../../components/export-folder-gate/export-folder-gate.component';
+import { OverwriteConfirmDialogComponent } from '../../components/overwrite-confirm-dialog/overwrite-confirm-dialog.component';
 import { SystemAudioBlockDialogComponent } from '../../components/system-audio-block-dialog/system-audio-block-dialog.component';
 import { UpdateConsentDialogComponent } from '../../components/update-consent-dialog/update-consent-dialog.component';
 import type { SpeakerRename, TranscriptSectionDelete, TranscriptSelectionSpeakerAssignment, TranscriptSegmentEdit, TranscriptSegmentGroupSpeakerReassign, TranscriptSegmentSpeakerReassign } from '../../components/transcript-view/transcript-view.component';
@@ -36,6 +38,7 @@ import { formatMmSs } from '../../utils/format-display.util';
 import { createSkillEditorControls } from './meetings-shell.page.skills.support';
 import { createAudioPurgeControls, createCombinedReportControls, createNotesControls, createPastedSummariesControls } from './meetings-shell.page.notes.support';
 import { createExportLinkControls } from './meetings-shell.page.export-link.support';
+import { createExportGateControls, createExportSyncControls } from './meetings-shell.page.export-sync.support';
 import { buildExportFilename, CHECKING_SYSTEM_AUDIO, createLayoutControls, createSettingsControls, createSidebarNarrowControls, createSummaryInstructionControls, createUpdateHandlers, describeLatestSpeakerUndo, describeLatestTranscriptUndo, loadUpdatesOnLaunch, MeetingOpQueue, runErrorRetry, runLiveSegmentEdited, runMeetingDeleted, runMeetingMoveRequested, runSegmentEdited, runSummarize } from './meetings-shell.page.support';
 
 /**
@@ -45,7 +48,7 @@ import { buildExportFilename, CHECKING_SYSTEM_AUDIO, createLayoutControls, creat
  */
 @Component({
   selector: 'app-meetings-shell-page',
-  imports: [AudioPurgeStripComponent, CombinedReportComponent, TemplatePromptDialogComponent, PastedSummariesComponent, NotesPanelComponent, ExportLinkStripComponent, MeetingSidebarComponent, SidebarSplitterComponent, MeetingDetailPaneComponent, RecordControlComponent, AttributionComponent, SettingsComponent, UpdateConsentDialogComponent, SystemAudioBlockDialogComponent, UpdateBannerComponent, TranslocoPipe],
+  imports: [AudioPurgeStripComponent, CombinedReportComponent, TemplatePromptDialogComponent, PastedSummariesComponent, NotesPanelComponent, ExportLinkStripComponent, MeetingSidebarComponent, SidebarSplitterComponent, MeetingDetailPaneComponent, RecordControlComponent, AttributionComponent, SettingsComponent, UpdateConsentDialogComponent, SystemAudioBlockDialogComponent, ExportFolderGateComponent, OverwriteConfirmDialogComponent, UpdateBannerComponent, TranslocoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './meetings-shell.page.html',
   styleUrl: './meetings-shell.page.scss',
@@ -74,6 +77,9 @@ export class MeetingsShellPage implements OnInit {
   /** Settings-modal surface: `showSettings()` + toggle/backdrop handlers; opens on native menu requests (see `createSettingsControls`). */
   protected readonly settings = createSettingsControls(this.facade, this.showAbout, this.destroyRef);
   protected readonly exportLink = createExportLinkControls(this.facade);
+  protected readonly exportGate = createExportGateControls();
+  /** Stub-tolerant like the other facade reads: shell specs that stub the facade have no `overwrite`. */
+  protected readonly overwritePending = computed(() => (this.facade as Partial<Pick<MeetingsFacade, 'overwrite'>>).overwrite?.pending() ?? null);
   protected readonly audioPurge = createAudioPurgeControls(this.facade);
   /** Per-request summary-instructions wiring: active-meeting drafts keyed by template + the change handler (see `createSummaryInstructionControls`). */
   protected readonly summaryInstructions = createSummaryInstructionControls(this.facade);
@@ -102,6 +108,7 @@ export class MeetingsShellPage implements OnInit {
   private readonly meetingOps = new MeetingOpQueue();
 
   constructor() {
+    createExportSyncControls(this.facade);
     // Drives the live elapsed timer purely off `recordingState`, independent of
     // transcript/level events. Baseline seeds from `ACTIVE_RECORDING` (boot
     // `recording_state` snapshot, ADR 0011); a live-started recording → 0.

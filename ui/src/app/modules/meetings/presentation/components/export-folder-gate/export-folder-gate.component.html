@@ -1,0 +1,37 @@
+@if (needsFolder()) {
+  <div class="gate-backdrop">
+    <div class="gate-dialog" role="alertdialog" aria-modal="true" aria-labelledby="gate-title" aria-describedby="gate-body">
+      <h2 id="gate-title">{{ 'exportGate.title' | transloco }}</h2>
+      <p id="gate-body">{{ 'exportGate.body' | transloco }}</p>
+      @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+      <div class="actions">
+        <button type="button" class="choose" [disabled]="busy()" (click)="chooseRequested.emit()">{{ 'exportGate.choose' | transloco }}</button>
+      </div>
+    </div>
+  </div>
+} @else if (showProgress()) {
+  @if (progress(); as current) {
+    <div class="gate-backdrop">
+      <div class="gate-dialog" role="dialog" aria-modal="true" aria-labelledby="gate-progress-title">
+        <h2 id="gate-progress-title">{{ 'exportGate.progressTitle' | transloco }}</h2>
+        <p class="count">{{ 'exportGate.count' | transloco: { done: current.done, total: current.total } }}</p>
+        <progress class="bar" [max]="current.total" [value]="current.done" [attr.aria-valuenow]="percent()"></progress>
+        @if (current.failed.length > 0) {
+          <p class="error">{{ 'exportGate.failed' | transloco: { count: current.failed.length } }}</p>
+          <ul class="failures">
+            @for (failure of current.failed; track $index) {
+              <li><strong>{{ failure.title }}</strong> : {{ failure.message }}</li>
+            }
+          </ul>
+        }
+        @if (canClose()) {
+          <div class="actions">
+            <button type="button" class="close" (click)="closeRequested.emit()">{{ 'exportGate.close' | transloco }}</button>
+          </div>
+        }
+      </div>
+    </div>
+  }
+}

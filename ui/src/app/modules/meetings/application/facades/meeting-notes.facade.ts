@@ -52,6 +52,29 @@ export class MeetingNotesFacade {
     }
   }
 
+  /**
+   * Re-reads the notes of the meeting on screen after the exported file changed
+   * them. Anything typed is written first (the backend keeps it over the file),
+   * and the text is left alone if the user typed again while the read ran, so
+   * the caret and the typing are never disturbed.
+   */
+  async refresh(): Promise<void> {
+    const id = this.meetingId;
+    if (id === null) {
+      return;
+    }
+    await this.flush();
+    const request = this.loadRequest;
+    try {
+      const text = await this.port.get(id);
+      if (request === this.loadRequest && this.pending === null && id === this.meetingId && text !== this.textState()) {
+        this.textState.set(text);
+      }
+    } catch (error) {
+      this.errorState.set(messageOf(error));
+    }
+  }
+
   /** Keeps `text` on screen and writes it once typing pauses. */
   edit(text: string): void {
     if (this.meetingId === null) {

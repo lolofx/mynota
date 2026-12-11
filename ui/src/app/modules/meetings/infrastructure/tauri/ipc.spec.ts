@@ -16,6 +16,12 @@ describe('mapIpcError', () => {
     expect(mapped.message).toBe('meeting missing');
   });
 
+  it('keeps the EDITED_IN_FILE code the UI asks confirmation for (P3, Q16)', () => {
+    const mapped = mapIpcError({ code: 'EDITED_IN_FILE', message: 'edited in the exported file: ["block:transcript:audio"]' });
+
+    expect(mapped.code).toBe('EDITED_IN_FILE');
+  });
+
   it('falls back to UNKNOWN for an unrecognized code', () => {
     const mapped = mapIpcError({ code: 'SOMETHING_NEW', message: 'oops' });
 

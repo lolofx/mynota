@@ -1,0 +1,77 @@
+:host {
+  display: block;
+}
+
+.gate-backdrop {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, black 55%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  z-index: var(--z-modal);
+}
+
+.gate-dialog {
+  max-width: 34rem;
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-5);
+}
+
+h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.2rem;
+}
+
+p {
+  margin: 0 0 var(--space-3);
+  line-height: var(--line-height-relaxed);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.actions button {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.choose {
+  background: var(--color-danger, #c0392b);
+  border-color: var(--color-danger, #c0392b);
+  color: white;
+}
+
+.close {
+  background: var(--color-surface);
+}
+
+.bar {
+  width: 100%;
+}
+
+.error {
+  color: var(--color-danger, #c0392b);
+}
+
+.failures {
+  max-height: 10rem;
+  overflow: auto;
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: 0.9rem;
+}

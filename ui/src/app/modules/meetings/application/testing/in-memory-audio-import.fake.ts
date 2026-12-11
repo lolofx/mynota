@@ -31,6 +31,8 @@ export class InMemoryAudioImportFake extends AudioImportPort {
   private lastRetranscribedPath: string | undefined;
   private lastDiarizedId: MeetingId | undefined;
   private cancelCallCount = 0;
+  /** `confirmOverwrite` of the most recent retranscribe()/diarize() call. */
+  lastConfirmOverwrite: boolean | undefined;
 
   override async importFile(path: string, title?: string): Promise<Meeting> {
     this.lastImportedPath = path;
@@ -41,7 +43,8 @@ export class InMemoryAudioImportFake extends AudioImportPort {
     return this.nextMeeting;
   }
 
-  override async retranscribe(id: MeetingId, path?: string): Promise<Meeting> {
+  override async retranscribe(id: MeetingId, path?: string, confirmOverwrite?: boolean): Promise<Meeting> {
+    this.lastConfirmOverwrite = confirmOverwrite;
     this.lastRetranscribedId = id;
     this.lastRetranscribedPath = path;
     if (this.importError) {
@@ -57,7 +60,8 @@ export class InMemoryAudioImportFake extends AudioImportPort {
     }
   }
 
-  override async diarize(id: MeetingId): Promise<Meeting> {
+  override async diarize(id: MeetingId, confirmOverwrite?: boolean): Promise<Meeting> {
+    this.lastConfirmOverwrite = confirmOverwrite;
     this.lastDiarizedId = id;
     if (this.importError) {
       throw this.importError;
