@@ -28,7 +28,7 @@ use crate::store::MeetingStore;
 
 /// One export at a time: a delayed notes export and a summary export for the
 /// same meeting must not interleave their read-merge-write.
-static EXPORT_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static EXPORT_LOCK: Mutex<()> = Mutex::new(());
 
 const PREFERENCES_FILE: &str = "preferences.json";
 const EXPORT_KEY: &str = "export";
@@ -42,6 +42,10 @@ pub struct ExportPrefs {
     /// Absolute path of the export folder; `None` turns exporting off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// Every meeting existing when the folder was chosen was exported once
+    /// (P3). Reset when the folder changes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub initial_done: bool,
 }
 
 /// Loads the export settings. Never fails: a missing, unreadable or corrupt
@@ -156,6 +160,11 @@ pub fn export_to_folder(
     folder: &Path,
 ) -> Result<PathBuf, AppError> {
     let _guard = EXPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // The file is the data: read what the knowledge base changed first, so
+    // the write below starts from it (P3).
+    if let Err(err) = crate::md_import::sync_locked(store, id, folder, false) {
+        eprintln!("myna-app: reading the export before writing failed: {err}");
+    }
     let (meeting, markdown) = render_contract(store, id)?;
     let outcome = export_link::write_export(
         folder,
@@ -304,6 +313,38 @@ pub fn relink_by_scan(store: &dyn MeetingStore, folder: &Path) -> Result<usize, 
     Ok(relinked)
 }
 
+/// The configured export folder, when there is one.
+pub fn configured_folder() -> Option<PathBuf> {
+    let root = paths::data_root().ok()?;
+    load(&root).folder.map(PathBuf::from)
+}
+
+/// Reads the linked file of `id` into the meeting (P3): what the knowledge
+/// base changed since the app last wrote shows in the app. With `only_notes`
+/// (a recording is running) nothing but the notes comes in. A meeting
+/// without a link, or no export folder, is left as it is.
+pub fn sync_from_file(
+    store: &dyn MeetingStore,
+    id: MeetingId,
+    only_notes: bool,
+) -> Result<crate::md_import::SyncReport, AppError> {
+    let Some(folder) = configured_folder() else {
+        return Ok(Default::default());
+    };
+    sync_from_file_in(store, id, &folder, only_notes)
+}
+
+/// [`sync_from_file`] for an explicit export folder.
+pub fn sync_from_file_in(
+    store: &dyn MeetingStore,
+    id: MeetingId,
+    folder: &Path,
+    only_notes: bool,
+) -> Result<crate::md_import::SyncReport, AppError> {
+    let _guard = EXPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    crate::md_import::sync_locked(store, id, folder, only_notes)
+}
+
 /// Exports `id` when an export folder is configured. Call it right after a
 /// meeting is saved. Never fails the caller; problems are logged.
 pub fn after_save(store: &dyn MeetingStore, id: MeetingId) {
@@ -413,6 +454,7 @@ mod tests {
             dir.path(),
             &ExportPrefs {
                 folder: Some("C:\\notes".into()),
+                ..ExportPrefs::default()
             },
         )
         .expect("save");
@@ -526,7 +568,7 @@ mod tests {
     }
 
     #[test]
-    fn a_summary_edited_in_the_kb_is_kept_and_reported_while_the_title_follows() {
+    fn a_summary_edited_in_the_kb_is_read_into_the_app_while_the_title_follows() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = FsMeetingStore::new(dir.path());
         let meeting = saved_meeting(&store, "Point projet");
@@ -547,9 +589,117 @@ mod tests {
         let text = fs::read_to_string(&file).expect("read");
         assert!(text.contains("title: Revue Q3\n"), "{text}");
         assert!(text.contains("Résumé de la KB"), "{text}");
+        // The file is the data: the app now shows the KB's summary.
+        let reloaded = store.get(meeting.id).expect("get");
+        let summary = store
+            .read_summary(meeting.id, "meeting-notes", &reloaded.summaries[0].language)
+            .expect("summary");
+        assert_eq!(summary.markdown.trim(), "Résumé de la KB");
+        assert!(reloaded.file_edited.contains("block:summary:meeting-notes"));
         let health = export_health(&store, meeting.id, &out).expect("health");
-        assert_eq!(health.modified, vec!["block:summary:meeting-notes"]);
+        assert!(health.modified.is_empty(), "{:?}", health.modified);
         assert!(!health.unmarked);
+    }
+
+    #[test]
+    fn the_kb_can_correct_the_notes_the_transcript_and_the_tags() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FsMeetingStore::new(dir.path());
+        let meeting = saved_meeting(&store, "Point projet");
+        let out = dir.path().join("vault");
+        let file = export_to_folder(&store, meeting.id, &out).expect("first");
+        let edited = fs::read_to_string(&file)
+            .expect("read")
+            .replace("Bonjour.", "Bonjour à tous.")
+            .replace("Me: ", "Alice: ")
+            .replace(
+                "<!-- mynota:begin notes -->\n",
+                "<!-- mynota:begin notes -->\nma note\n",
+            )
+            .replace("status:", "tags:\n  - client-x\nstatus:");
+        fs::write(&file, edited).expect("kb edit");
+
+        let report = sync_from_file_in(&store, meeting.id, &out, false).expect("sync");
+
+        assert!(report.changed());
+        let reloaded = store.get(meeting.id).expect("get");
+        let segment = &reloaded.transcript.as_ref().expect("transcript").segments[0];
+        assert_eq!(segment.text, "Bonjour à tous.");
+        assert_eq!(segment.original_text.as_deref(), Some("Bonjour."));
+        assert!(segment.edited && segment.speaker_pinned);
+        assert_eq!(
+            reloaded
+                .speaker_names
+                .get(segment.speaker.as_str())
+                .map(String::as_str),
+            Some("Alice")
+        );
+        assert_eq!(reloaded.tags, vec!["client-x"]);
+        assert!(store
+            .read_notes(meeting.id)
+            .expect("notes")
+            .contains("ma note"));
+        assert!(reloaded.file_edited.contains("block:transcript:audio"));
+
+        // Nothing is left to read, and an app write keeps the KB's text.
+        assert!(!sync_from_file_in(&store, meeting.id, &out, false)
+            .expect("again")
+            .changed());
+        export_to_folder(&store, meeting.id, &out).expect("write");
+        let text = fs::read_to_string(&file).expect("read");
+        assert!(text.contains("[00:00:04] Alice: Bonjour à tous."), "{text}");
+        assert!(text.contains("  - client-x"), "{text}");
+    }
+
+    #[test]
+    fn while_recording_only_the_notes_come_in() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FsMeetingStore::new(dir.path());
+        let meeting = saved_meeting(&store, "Point projet");
+        let out = dir.path().join("vault");
+        let file = export_to_folder(&store, meeting.id, &out).expect("first");
+        let edited = fs::read_to_string(&file)
+            .expect("read")
+            .replace("Bonjour.", "Autre chose.")
+            .replace(
+                "<!-- mynota:begin notes -->\n",
+                "<!-- mynota:begin notes -->\nune note\n",
+            );
+        fs::write(&file, edited).expect("kb edit");
+
+        sync_from_file_in(&store, meeting.id, &out, true).expect("sync");
+
+        let reloaded = store.get(meeting.id).expect("get");
+        assert_eq!(
+            reloaded.transcript.expect("transcript").segments[0].text,
+            "Bonjour."
+        );
+        assert!(store
+            .read_notes(meeting.id)
+            .expect("notes")
+            .contains("une note"));
+    }
+
+    #[test]
+    fn replacing_a_zone_written_in_the_file_needs_a_confirmation() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FsMeetingStore::new(dir.path());
+        let meeting = saved_meeting(&store, "Point projet");
+        let out = dir.path().join("vault");
+        let file = export_to_folder(&store, meeting.id, &out).expect("first");
+        let edited = fs::read_to_string(&file)
+            .expect("read")
+            .replace("Bonjour.", "Bonjour corrigé.");
+        fs::write(&file, edited).expect("kb edit");
+        sync_from_file_in(&store, meeting.id, &out, false).expect("sync");
+        let zones = ["block:transcript:audio".to_string()];
+
+        let refused = crate::md_import::guard_overwrite_with(&store, meeting.id, &zones, false);
+        assert!(matches!(refused, Err(AppError::EditedInFile(z)) if z == zones));
+        assert!(crate::md_import::guard_overwrite_with(&store, meeting.id, &zones, true).is_ok());
+
+        crate::md_import::clear_file_edited(&store, meeting.id, &zones);
+        assert!(crate::md_import::guard_overwrite_with(&store, meeting.id, &zones, false).is_ok());
     }
 
     #[test]
