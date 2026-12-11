@@ -8,11 +8,16 @@
 //! The generated parts of the file sit between HTML comment markers
 //! (`<!-- mynota:begin transcript -->` ... `<!-- mynota:end transcript -->`).
 //! A re-export rewrites only those blocks and the front matter keys it owns;
-//! whatever the user typed outside them is kept.
+//! whatever the user typed outside them is kept. A zone (block or key) that no
+//! longer holds what the app wrote last is never rewritten (see
+//! [`crate::export_zones`]), and an existing file is never replaced whole.
 
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+
+pub use crate::export_zones::ExportBase;
+use crate::export_zones::{self, Decision, OWNED_KEYS};
 
 /// Blocks every exported file carries, in order.
 pub const BLOCKS: [&str; 2] = ["transcript", "summary"];
@@ -104,10 +109,13 @@ fn block_range(doc: &str, name: &str) -> Option<(usize, usize)> {
     Some((start, stop))
 }
 
+/// A UTF-8 byte order mark some editors put first.
+const BOM: char = '\u{feff}';
+
 /// Splits a document into its front matter lines and the rest. `None` when
 /// the document does not open with a closed `---` front matter.
 fn split_front_matter(doc: &str) -> Option<(Vec<&str>, &str)> {
-    let rest = doc.strip_prefix("---\n")?;
+    let rest = doc.strip_prefix(BOM).unwrap_or(doc).strip_prefix("---\n")?;
     let mut offset = 0;
     let mut lines = Vec::new();
     for line in rest.split_inclusive('\n') {
@@ -137,70 +145,174 @@ pub fn has_markers(doc: &str) -> bool {
     split_front_matter(&doc).is_some() && BLOCKS.iter().all(|b| block_range(&doc, b).is_some())
 }
 
-/// Writes `fresh` into `existing`: the front matter keys of `fresh` replace
-/// or join those of `existing` (other keys stay), and each marked block is
-/// replaced; everything else is kept as is.
-pub fn merge(existing: &str, fresh: &str) -> Result<String, LinkError> {
+/// Result of [`merge`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Merged {
+    /// The file as it should now be.
+    pub text: String,
+    /// Fingerprints of what the app wrote last, zone by zone.
+    pub base: ExportBase,
+    /// Zones that hold something the app did not write and were left alone.
+    pub modified: Vec<String>,
+}
+
+/// Collects the decision for one zone: which text to put, the fingerprint to
+/// remember, and the zones found modified.
+struct Zones<'a> {
+    base: &'a ExportBase,
+    next: ExportBase,
+    modified: Vec<String>,
+}
+
+impl Zones<'_> {
+    /// `Some(text)` when `new` must replace `current` (`text` may be `None`
+    /// to remove the zone); `None` when the file keeps what it has.
+    fn resolve(
+        &mut self,
+        zone: String,
+        current: Option<&str>,
+        new: Option<&str>,
+    ) -> Option<Option<String>> {
+        let last = self.base.get(&zone).map(String::as_str);
+        match export_zones::decide(current, new, last) {
+            Decision::UpToDate => {
+                self.remember(&zone, new);
+                None
+            }
+            Decision::Write => {
+                self.remember(&zone, new);
+                Some(new.map(str::to_string))
+            }
+            Decision::Modified => {
+                if let Some(last) = last {
+                    self.next.insert(zone.clone(), last.to_string());
+                }
+                self.modified.push(zone);
+                None
+            }
+        }
+    }
+
+    fn remember(&mut self, zone: &str, text: Option<&str>) {
+        if let Some(text) = text {
+            self.next
+                .insert(zone.to_string(), export_zones::fingerprint(text));
+        }
+    }
+}
+
+/// Writes `fresh` into `existing`. Each zone is rewritten only when it still
+/// holds what the app wrote last (`base`), or nothing; a zone changed
+/// elsewhere is kept and reported in [`Merged::modified`]. Front matter is
+/// merged by key groups, so lists and multi-line values stay whole; text
+/// outside the zones is kept as is.
+pub fn merge(existing: &str, fresh: &str, base: &ExportBase) -> Result<Merged, LinkError> {
     let crlf = existing.contains("\r\n");
+    let bom = existing.starts_with(BOM);
     let old = existing.replace("\r\n", "\n");
     let new = fresh.replace("\r\n", "\n");
 
     let (old_front, old_body) = split_front_matter(&old).ok_or(LinkError::MarkersMissing)?;
     let (new_front, _) = split_front_matter(&new).ok_or(LinkError::MarkersMissing)?;
+    let mut zones = Zones {
+        base,
+        next: ExportBase::new(),
+        modified: Vec::new(),
+    };
 
-    let mut front: Vec<String> = old_front.iter().map(|l| (*l).to_string()).collect();
-    for line in new_front {
-        let key = line.split(':').next().unwrap_or("");
-        let prefix = format!("{key}:");
-        match front.iter().position(|l| l.starts_with(&prefix)) {
-            Some(at) => front[at] = line.to_string(),
-            None => front.push(line.to_string()),
+    let new_groups = export_zones::parse_groups(&new_front);
+    let new_of = |key: &str| new_groups.iter().find(|g| g.key.as_deref() == Some(key));
+    let mut front: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for group in export_zones::parse_groups(&old_front) {
+        let owned = group
+            .key
+            .as_deref()
+            .filter(|k| OWNED_KEYS.contains(k) && !seen.iter().any(|s| s == k));
+        let Some(key) = owned else {
+            front.extend(group.lines);
+            continue;
+        };
+        seen.push(key.to_string());
+        let fresh_text = new_of(key).map(export_zones::Group::text);
+        let current = group.text();
+        match zones.resolve(
+            export_zones::key_zone(key),
+            Some(&current),
+            fresh_text.as_deref(),
+        ) {
+            Some(Some(_)) => front.extend(new_of(key).map(|g| g.lines.clone()).unwrap_or_default()),
+            Some(None) => {}
+            None => front.extend(group.lines),
         }
     }
-    // A key that fresh leaves out (no speakers any more) must not linger.
-    if !new_front_has(&new, "speakers") {
-        front.retain(|l| !l.starts_with("speakers:"));
+    for key in OWNED_KEYS {
+        if seen.iter().any(|s| s == key) {
+            continue;
+        }
+        let Some(group) = new_of(key) else {
+            continue;
+        };
+        let text = group.text();
+        if let Some(Some(_)) = zones.resolve(export_zones::key_zone(key), None, Some(&text)) {
+            front.extend(group.lines.clone());
+        }
     }
 
     let mut body = old_body.to_string();
-    for name in BLOCKS {
-        let (new_start, new_stop) = block_range(&new, name).ok_or(LinkError::MarkersMissing)?;
-        let (start, stop) = block_range(&body, name).ok_or(LinkError::MarkersMissing)?;
-        body.replace_range(start..stop, &new[new_start..new_stop]);
-    }
-
-    for name in OPTIONAL_BLOCKS {
-        let Some((new_start, new_stop)) = block_range(&new, name) else {
+    for name in BLOCKS.iter().chain(OPTIONAL_BLOCKS.iter()) {
+        let required = BLOCKS.contains(name);
+        let fresh_range = block_range(&new, name);
+        if fresh_range.is_none() && required {
+            return Err(LinkError::MarkersMissing);
+        }
+        let Some((new_start, new_stop)) = fresh_range else {
             continue;
         };
+        let fresh_inner = &new[new_start..new_stop];
+        let zone = export_zones::block_zone(name);
         match block_range(&body, name) {
-            Some((start, stop)) => body.replace_range(start..stop, &new[new_start..new_stop]),
+            Some((start, stop)) => {
+                let current = body[start..stop].to_string();
+                if zones
+                    .resolve(zone, Some(&current), Some(fresh_inner))
+                    .is_some()
+                {
+                    body.replace_range(start..stop, fresh_inner);
+                }
+            }
+            None if required => return Err(LinkError::MarkersMissing),
             None => {
-                let whole = format!("{}{}{}", begin(name), &new[new_start..new_stop], end(name));
-                if !body.ends_with('\n') {
+                if zones.resolve(zone, None, Some(fresh_inner)).is_some() {
+                    let whole = format!("{}{fresh_inner}{}", begin(name), end(name));
+                    if !body.ends_with('\n') {
+                        body.push('\n');
+                    }
+                    body.push('\n');
+                    body.push_str(&whole);
                     body.push('\n');
                 }
-                body.push('\n');
-                body.push_str(&whole);
-                body.push('\n');
             }
         }
     }
 
-    let mut out = String::from("---\n");
+    let mut out = String::new();
+    if bom {
+        out.push(BOM);
+    }
+    out.push_str("---\n");
     for line in &front {
         out.push_str(line);
         out.push('\n');
     }
     out.push_str("---\n");
     out.push_str(&body);
-    Ok(if crlf { out.replace('\n', "\r\n") } else { out })
-}
-
-fn new_front_has(doc: &str, key: &str) -> bool {
-    split_front_matter(doc)
-        .map(|(lines, _)| lines.iter().any(|l| l.starts_with(&format!("{key}:"))))
-        .unwrap_or(false)
+    let text = if crlf { out.replace('\n', "\r\n") } else { out };
+    Ok(Merged {
+        text,
+        base: zones.next,
+        modified: zones.modified,
+    })
 }
 
 /// Resolves a stored relative path under `folder`, refusing anything that
@@ -310,45 +422,153 @@ fn scan_dir(
     }
 }
 
+/// How many times a write starts over when the file changes under it.
+const MAX_WRITE_TRIES: usize = 5;
+
 /// Atomic write: a hidden temporary file, then a rename, so a tool watching
 /// the folder never reads half a file.
 fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    fs::create_dir_all(dir)?;
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let temporary = dir.join(format!(".{name}.tmp"));
-    fs::write(&temporary, contents)?;
+    let temporary = write_temporary(path, contents)?;
     fs::rename(&temporary, path).inspect_err(|_| {
         let _ = fs::remove_file(&temporary);
     })
 }
 
-/// Writes the export of meeting `id` and returns its path relative to
-/// `folder`.
+fn write_temporary(path: &Path, contents: &str) -> io::Result<PathBuf> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let temporary = dir.join(format!(".{name}.tmp"));
+    fs::write(&temporary, contents)?;
+    Ok(temporary)
+}
+
+/// Replaces `path` by `contents` only if it still holds `expected`: the file is
+/// read again just before the rename. `Ok(false)` means it changed meanwhile
+/// and nothing was written.
+fn write_if_unchanged(path: &Path, expected: &str, contents: &str) -> io::Result<bool> {
+    let temporary = write_temporary(path, contents)?;
+    if fs::read_to_string(path).ok().as_deref() != Some(expected) {
+        let _ = fs::remove_file(&temporary);
+        return Ok(false);
+    }
+    fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = fs::remove_file(&temporary);
+    })?;
+    Ok(true)
+}
+
+/// What a write did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportOutcome {
+    /// Path of the file relative to the export folder.
+    pub relative: String,
+    /// Fingerprints of what the app wrote last in that file.
+    pub base: ExportBase,
+    /// Zones left alone because they were edited elsewhere.
+    pub modified: Vec<String>,
+}
+
+/// Every zone of a document the app just rendered, fingerprinted.
+fn base_of(fresh: &str) -> ExportBase {
+    let doc = fresh.replace("\r\n", "\n");
+    let mut base = ExportBase::new();
+    if let Some((front, _)) = split_front_matter(&doc) {
+        for group in export_zones::parse_groups(&front) {
+            if let Some(key) = group.key.as_deref().filter(|k| OWNED_KEYS.contains(k)) {
+                base.insert(
+                    export_zones::key_zone(key),
+                    export_zones::fingerprint(&group.text()),
+                );
+            }
+        }
+    }
+    for name in BLOCKS.iter().chain(OPTIONAL_BLOCKS.iter()) {
+        if let Some((start, stop)) = block_range(&doc, name) {
+            base.insert(
+                export_zones::block_zone(name),
+                export_zones::fingerprint(&doc[start..stop]),
+            );
+        }
+    }
+    base
+}
+
+/// Merges `fresh` into the existing file `relative`. The file is read again
+/// right before the rename and the merge starts over if it changed.
+fn merge_into(
+    folder: &Path,
+    relative: &str,
+    fresh: &str,
+    base: &ExportBase,
+) -> Result<ExportOutcome, LinkError> {
+    let path = resolve(folder, relative)?;
+    for _ in 0..MAX_WRITE_TRIES {
+        let existing = fs::read_to_string(&path)?;
+        let merged = merge(&existing, fresh, base)?;
+        // Nothing to change: leave the file (and its date) alone.
+        if merged.text == existing || write_if_unchanged(&path, &existing, &merged.text)? {
+            return Ok(ExportOutcome {
+                relative: relative.to_string(),
+                base: merged.base,
+                modified: merged.modified,
+            });
+        }
+    }
+    Err(LinkError::Io(io::Error::other(
+        "the exported file keeps changing: try again in a moment",
+    )))
+}
+
+/// The file of meeting `id` after it moved inside `folder`, preferring one
+/// that still carries the markers.
+fn find_moved(folder: &Path, id: &str) -> Option<String> {
+    let candidates: Vec<String> = scan(folder)
+        .into_iter()
+        .filter(|(owner, _)| owner == id)
+        .map(|(_, relative)| relative)
+        .collect();
+    pick_marked(folder, &candidates)
+}
+
+/// The first of `candidates` (relative paths) whose file carries the markers.
+pub fn pick_marked(folder: &Path, candidates: &[String]) -> Option<String> {
+    candidates
+        .iter()
+        .find(|relative| {
+            resolve(folder, relative)
+                .ok()
+                .and_then(|path| fs::read_to_string(path).ok())
+                .is_some_and(|text| has_markers(&text))
+        })
+        .cloned()
+}
+
+/// Writes the export of meeting `id`, never replacing a whole existing file.
 ///
-/// - A linked file that exists is merged (text outside the markers kept);
-///   without markers the write is refused.
-/// - Otherwise the file is created at `default_name`. A file already there
-///   is reused when it carries this meeting's id, or when it is a file this
-///   app wrote before markers existed (front matter, no `mynota_id`, no
-///   markers) and the meeting had no link yet. Any other file is left alone
-///   and the export goes to a numbered name.
+/// - A linked file that exists is merged zone by zone (see [`merge`]); without
+///   markers the write is refused and the file is untouched.
+/// - A linked file that is gone is looked for by `mynota_id` in the folder
+///   (the knowledge base may have moved it) and followed there.
+/// - Otherwise a new file is created at `default_name`. A file already there
+///   is merged only when it carries this meeting's id *and* the markers; any
+///   other file is left alone and the export goes to a numbered name.
 pub fn write_export(
     folder: &Path,
     linked: Option<&str>,
     id: &str,
     default_name: &str,
     fresh: &str,
-) -> Result<String, LinkError> {
+    base: &ExportBase,
+) -> Result<ExportOutcome, LinkError> {
     fs::create_dir_all(folder)?;
 
     if let Some(rel) = linked {
-        let path = resolve(folder, rel)?;
-        if path.is_file() {
-            let existing = fs::read_to_string(&path)?;
-            let merged = merge(&existing, fresh)?;
-            write_atomic(&path, &merged)?;
-            return Ok(rel.to_string());
+        if resolve(folder, rel)?.is_file() {
+            return merge_into(folder, rel, fresh, base);
+        }
+        if let Some(moved) = find_moved(folder, id) {
+            return merge_into(folder, &moved, fresh, base);
         }
     }
 
@@ -365,22 +585,16 @@ pub fn write_export(
         let path = folder.join(&name);
         if !path.exists() {
             write_atomic(&path, fresh)?;
-            return Ok(name);
+            return Ok(ExportOutcome {
+                relative: name,
+                base: base_of(fresh),
+                modified: Vec::new(),
+            });
         }
         let existing = fs::read_to_string(&path).unwrap_or_default();
-        let owner = front_matter_value(&existing, ID_KEY);
-        let ours = owner.as_deref() == Some(id);
-        let legacy = linked.is_none()
-            && owner.is_none()
-            && front_matter_value(&existing, "title").is_some()
-            && !has_markers(&existing);
+        let ours = front_matter_value(&existing, ID_KEY).as_deref() == Some(id);
         if ours && has_markers(&existing) {
-            write_atomic(&path, &merge(&existing, fresh)?)?;
-            return Ok(name);
-        }
-        if ours || legacy {
-            write_atomic(&path, fresh)?;
-            return Ok(name);
+            return merge_into(folder, &name, fresh, base);
         }
     }
     Err(LinkError::BadPath(
@@ -420,6 +634,30 @@ mod tests {
         )
     }
 
+    /// A re-export of a file the app itself wrote last.
+    fn rewrite(existing: &str, fresh: &str) -> Result<String, LinkError> {
+        merge(existing, fresh, &base_of(existing)).map(|m| m.text)
+    }
+
+    /// A re-export of a file with no fingerprint (exported before they existed).
+    fn merge_text(existing: &str, fresh: &str) -> Result<String, LinkError> {
+        merge(existing, fresh, &ExportBase::new()).map(|m| m.text)
+    }
+
+    fn export(
+        folder: &Path,
+        linked: Option<&str>,
+        id: &str,
+        name: &str,
+        fresh: &str,
+    ) -> Result<String, LinkError> {
+        let base = linked
+            .and_then(|rel| fs::read_to_string(folder.join(rel)).ok())
+            .map(|text| base_of(&text))
+            .unwrap_or_default();
+        write_export(folder, linked, id, name, fresh, &base).map(|o| o.relative)
+    }
+
     fn read(path: &Path) -> String {
         fs::read_to_string(path).expect("read")
     }
@@ -456,7 +694,7 @@ mod tests {
         );
         let fresh = doc("1", "New title", "[00:00:01] new", "## Summary: x\n\nbody");
 
-        let merged = merge(&old, &fresh).expect("merge");
+        let merged = rewrite(&old, &fresh).expect("merge");
 
         assert!(merged.contains("title: New title\n"), "{merged}");
         assert!(merged.contains("[00:00:01] new"), "{merged}");
@@ -473,7 +711,7 @@ mod tests {
                    <!-- mynota:begin summary -->\n<!-- mynota:end summary -->\n";
         let fresh = doc("1", "T", "", "");
 
-        let merged = merge(old, &fresh).expect("merge");
+        let merged = rewrite(old, &fresh).expect("merge");
 
         assert!(merged.contains("tags: [work]\n"), "{merged}");
         assert!(!merged.contains("speakers:"), "{merged}");
@@ -485,13 +723,13 @@ mod tests {
         let old = doc("1", "T", "a", "");
         let with_notes = format!("{}\n{}", doc("1", "T", "b", ""), block("notes", "mine"));
 
-        let first = merge(&old, &with_notes).expect("merge");
+        let first = rewrite(&old, &with_notes).expect("merge");
         assert!(
             first.contains("<!-- mynota:begin notes -->\nmine\n<!-- mynota:end notes -->"),
             "{first}"
         );
 
-        let again = merge(
+        let again = rewrite(
             &first,
             &format!("{}\n{}", doc("1", "T", "b", ""), block("notes", "changed")),
         )
@@ -505,16 +743,16 @@ mod tests {
     fn merge_refuses_a_file_without_markers_or_front_matter() {
         let fresh = doc("1", "T", "a", "");
         assert!(matches!(
-            merge("---\ntitle: T\n---\n\nhand written\n", &fresh),
+            rewrite("---\ntitle: T\n---\n\nhand written\n", &fresh),
             Err(LinkError::MarkersMissing)
         ));
         assert!(matches!(
-            merge("just text", &fresh),
+            rewrite("just text", &fresh),
             Err(LinkError::MarkersMissing)
         ));
         let one_pair = "---\ntitle: T\n---\n\n<!-- mynota:begin transcript -->\n<!-- mynota:end transcript -->\n";
         assert!(matches!(
-            merge(one_pair, &fresh),
+            rewrite(one_pair, &fresh),
             Err(LinkError::MarkersMissing)
         ));
     }
@@ -522,7 +760,7 @@ mod tests {
     #[test]
     fn merge_keeps_windows_line_endings() {
         let old = doc("1", "T", "old", "").replace('\n', "\r\n");
-        let merged = merge(&old, &doc("1", "T", "new", "")).expect("merge");
+        let merged = rewrite(&old, &doc("1", "T", "new", "")).expect("merge");
         assert!(merged.contains("\r\n"));
         assert!(!merged.replace("\r\n", "").contains('\n'), "{merged:?}");
         assert!(merged.contains("new"));
@@ -541,10 +779,10 @@ mod tests {
     fn first_export_creates_the_default_file_and_a_renamed_title_keeps_one_file() {
         let dir = tempfile::tempdir().expect("tempdir");
 
-        let first = write_export(dir.path(), None, "1", "d_old.md", &doc("1", "Old", "a", ""))
-            .expect("first");
+        let first =
+            export(dir.path(), None, "1", "d_old.md", &doc("1", "Old", "a", "")).expect("first");
         // The title changed, so the default name changed; the link wins.
-        let second = write_export(
+        let second = export(
             dir.path(),
             Some(&first),
             "1",
@@ -569,7 +807,7 @@ mod tests {
             "a stored path with no file"
         );
 
-        let rel = write_export(
+        let rel = export(
             dir.path(),
             Some("gone.md"),
             "1",
@@ -586,8 +824,7 @@ mod tests {
     #[test]
     fn a_moved_file_is_found_again_by_the_scan() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let rel =
-            write_export(dir.path(), None, "42", "d.md", &doc("42", "T", "a", "")).expect("export");
+        let rel = export(dir.path(), None, "42", "d.md", &doc("42", "T", "a", "")).expect("export");
         fs::create_dir_all(dir.path().join("Projects/2026")).expect("mkdir");
         fs::rename(
             dir.path().join(&rel),
@@ -613,13 +850,12 @@ mod tests {
     #[test]
     fn text_added_outside_the_markers_survives_a_re_export() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let rel =
-            write_export(dir.path(), None, "1", "d.md", &doc("1", "T", "a", "")).expect("export");
+        let rel = export(dir.path(), None, "1", "d.md", &doc("1", "T", "a", "")).expect("export");
         let path = dir.path().join(&rel);
         let edited = format!("{}\nMy own paragraph.\n", read(&path));
         fs::write(&path, edited).expect("edit");
 
-        write_export(dir.path(), Some(&rel), "1", "d.md", &doc("1", "T", "b", "")).expect("again");
+        export(dir.path(), Some(&rel), "1", "d.md", &doc("1", "T", "b", "")).expect("again");
 
         let text = read(&path);
         assert!(text.contains("My own paragraph."), "{text}");
@@ -635,7 +871,7 @@ mod tests {
         )
         .expect("seed");
 
-        let result = write_export(
+        let result = export(
             dir.path(),
             Some("mine.md"),
             "1",
@@ -651,24 +887,20 @@ mod tests {
     }
 
     #[test]
-    fn a_file_written_before_markers_is_upgraded_but_a_foreign_file_is_not_overwritten() {
+    fn a_file_written_before_markers_or_by_another_meeting_is_left_alone() {
         let dir = tempfile::tempdir().expect("tempdir");
         // What the beta exports looked like: front matter, no id, no markers.
-        fs::write(
-            dir.path().join("d.md"),
-            "---\ntitle: T\nstatus: summarized\n---\n\n[00:00:01] old\n",
-        )
-        .expect("legacy");
-        let rel =
-            write_export(dir.path(), None, "1", "d.md", &doc("1", "T", "a", "")).expect("upgrade");
-        assert_eq!(rel, "d.md");
-        assert!(has_markers(&read(&dir.path().join("d.md"))));
+        let legacy = "---\ntitle: T\nstatus: summarized\n---\n\n[00:00:01] old\n";
+        fs::write(dir.path().join("d.md"), legacy).expect("legacy");
 
-        // Another meeting's file with the same name stays untouched.
-        let other =
-            write_export(dir.path(), None, "2", "d.md", &doc("2", "T", "z", "")).expect("other");
-        assert_eq!(other, "d-2.md");
-        assert!(read(&dir.path().join("d.md")).contains("mynota_id: 1"));
+        let rel = export(dir.path(), None, "1", "d.md", &doc("1", "T", "a", "")).expect("export");
+        assert_eq!(rel, "d-2.md");
+        assert_eq!(read(&dir.path().join("d.md")), legacy);
+
+        // Another meeting's file with the same name stays untouched too.
+        let other = export(dir.path(), None, "2", "d.md", &doc("2", "T", "z", "")).expect("other");
+        assert_eq!(other, "d-3.md");
+        assert!(read(&dir.path().join("d-2.md")).contains("mynota_id: 1"));
     }
 
     #[test]
@@ -702,5 +934,265 @@ mod tests {
             adopt(dir.path(), &dir.path().join("none.txt"), "1"),
             Err(LinkError::BadPath(_))
         ));
+    }
+
+    // --- bug 8: what the app did not write is never overwritten ---
+
+    fn kb_edited() -> String {
+        "---\ntitle: Point\nstatus: traité-par-kb\ntags:\n  - client-x\nspeakers:\n  - Alice\nmynota_id: 1\n---\n\n\
+         <!-- mynota:begin transcript -->\n[00:00:01] Me: Bonjour\n<!-- mynota:end transcript -->\n\
+         <!-- mynota:begin summary -->\n## Résumé KB\nTexte de la KB\n<!-- mynota:end summary -->\n"
+            .to_string()
+    }
+
+    #[test]
+    fn a_summary_filled_by_the_kb_is_not_emptied_and_its_front_matter_lists_stay_whole() {
+        let fresh = "---\ntitle: Point\nstatus: to-summarize\nmynota_id: 1\n---\n\n".to_string()
+            + &block("transcript", "[00:00:01] Me: Bonjour")
+            + &block("summary", "");
+
+        let merged = merge_text(&kb_edited(), &fresh).expect("merge");
+
+        assert!(merged.contains("## Résumé KB\nTexte de la KB"), "{merged}");
+        assert!(merged.contains("status: traité-par-kb\n"), "{merged}");
+        assert!(merged.contains("tags:\n  - client-x\n"), "{merged}");
+        assert!(merged.contains("speakers:\n  - Alice\n"), "{merged}");
+        assert!(!merged.contains("tags: ["), "{merged}");
+    }
+
+    #[test]
+    fn a_file_with_our_id_but_no_markers_is_never_rewritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let kb =
+            "---\ntitle: Point\nmynota_id: 1\n---\n# Note réécrite par la KB\nContenu précieux\n";
+        fs::write(dir.path().join("d.md"), kb).expect("seed");
+
+        let rel =
+            export(dir.path(), None, "1", "d.md", &doc("1", "Point", "a", "")).expect("export");
+
+        assert_eq!(read(&dir.path().join("d.md")), kb);
+        assert_eq!(rel, "d-2.md");
+    }
+
+    #[test]
+    fn a_kb_note_with_the_same_name_is_never_rewritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let kb = "---\ntitle: Réunion créée par la KB\n---\nNotes manuscrites\n";
+        fs::write(dir.path().join("d.md"), kb).expect("seed");
+
+        let rel = export(dir.path(), None, "1", "d.md", &doc("1", "T", "a", "")).expect("export");
+
+        assert_eq!(read(&dir.path().join("d.md")), kb);
+        assert_eq!(rel, "d-2.md");
+    }
+
+    #[test]
+    fn a_utf8_bom_is_tolerated_and_kept() {
+        let with_bom = format!("\u{feff}{}", doc("1", "Old", "a", ""));
+        assert!(has_markers(&with_bom));
+        assert_eq!(front_matter_value(&with_bom, ID_KEY).as_deref(), Some("1"));
+
+        let merged = rewrite(&with_bom, &doc("1", "New", "b", "")).expect("merge");
+
+        assert!(merged.starts_with('\u{feff}'), "{merged:?}");
+        assert!(merged.contains("title: New\n"), "{merged}");
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join("b.md"), &with_bom).expect("seed");
+        assert_eq!(
+            scan(dir.path()),
+            vec![("1".to_string(), "b.md".to_string())]
+        );
+    }
+
+    // --- fingerprints, moved files, optimistic lock ---
+
+    fn fresh_with(status: &str, summary: &str, notes: &str) -> String {
+        format!(
+            "---\ntitle: Point\nstatus: {status}\n{ID_KEY}: 1\n---\n\n{}\n{}\n{}",
+            block("transcript", "[00:00:01] Me: Bonjour"),
+            block("summary", summary),
+            block("notes", notes)
+        )
+    }
+
+    #[test]
+    fn a_zone_edited_in_the_kb_is_never_rewritten_but_the_others_follow() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let first = write_export(
+            dir.path(),
+            None,
+            "1",
+            "d.md",
+            &fresh_with("to-summarize", "", ""),
+            &ExportBase::new(),
+        )
+        .expect("first");
+        let path = dir.path().join(&first.relative);
+        let edited = read(&path)
+            .replace("status: to-summarize", "status: traité-par-kb")
+            .replace(
+                "<!-- mynota:begin summary -->\n",
+                "<!-- mynota:begin summary -->\nRésumé de la KB\n",
+            );
+        fs::write(&path, edited).expect("kb edit");
+
+        let second = write_export(
+            dir.path(),
+            Some(&first.relative),
+            "1",
+            "d.md",
+            &fresh_with("summarized", "## Summary: x", "## My notes\n\nune note"),
+            &first.base,
+        )
+        .expect("second");
+
+        let text = read(&path);
+        assert!(text.contains("status: traité-par-kb\n"), "{text}");
+        assert!(text.contains("Résumé de la KB"), "{text}");
+        assert!(!text.contains("## Summary: x"), "{text}");
+        assert!(text.contains("une note"), "{text}");
+        assert_eq!(second.modified, vec!["key:status", "block:summary"]);
+
+        // Still modified on the next pass, and fixed once the KB agrees again.
+        let third = write_export(
+            dir.path(),
+            Some(&first.relative),
+            "1",
+            "d.md",
+            &fresh_with("summarized", "## Summary: x", "## My notes\n\nune note"),
+            &second.base,
+        )
+        .expect("third");
+        assert_eq!(third.modified, vec!["key:status", "block:summary"]);
+    }
+
+    #[test]
+    fn without_a_fingerprint_a_zone_equal_to_the_render_is_up_to_date_and_any_other_is_modified() {
+        let old = fresh_with("to-summarize", "mine", "");
+        let fresh = fresh_with("to-summarize", "", "## My notes\n\nnew");
+
+        let merged = merge(&old, &fresh, &ExportBase::new()).expect("merge");
+
+        assert_eq!(merged.modified, vec!["block:summary"]);
+        assert!(merged.text.contains("mine"));
+        assert!(merged.text.contains("new"), "an empty zone is still filled");
+        assert_eq!(
+            merged.base.get("key:title"),
+            Some(&export_zones::fingerprint("title: Point"))
+        );
+        assert!(!merged.base.contains_key("block:summary"));
+    }
+
+    #[test]
+    fn an_unchanged_export_does_not_touch_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fresh = fresh_with("to-summarize", "", "");
+        let first =
+            write_export(dir.path(), None, "1", "d.md", &fresh, &ExportBase::new()).expect("first");
+        let path = dir.path().join("d.md");
+        let before = fs::metadata(&path)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+
+        let again = write_export(dir.path(), Some("d.md"), "1", "d.md", &fresh, &first.base)
+            .expect("again");
+
+        assert_eq!(
+            fs::metadata(&path)
+                .expect("meta")
+                .modified()
+                .expect("mtime"),
+            before
+        );
+        assert_eq!(again.base, first.base);
+        assert!(again.modified.is_empty());
+    }
+
+    #[test]
+    fn a_file_moved_by_the_kb_is_followed_instead_of_duplicated() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let old = doc("1", "Old", "a", "");
+        let first = export(dir.path(), None, "1", "d.md", &old).expect("first");
+        fs::create_dir_all(dir.path().join("Clients")).expect("mkdir");
+        fs::rename(dir.path().join(&first), dir.path().join("Clients/moved.md")).expect("move");
+
+        let outcome = write_export(
+            dir.path(),
+            Some(&first),
+            "1",
+            "d.md",
+            &doc("1", "New", "b", ""),
+            &base_of(&old),
+        )
+        .expect("follow");
+
+        assert_eq!(outcome.relative, "Clients/moved.md");
+        assert!(read(&dir.path().join("Clients/moved.md")).contains("title: New"));
+        assert!(!dir.path().join("d.md").exists());
+    }
+
+    #[test]
+    fn a_moved_file_that_lost_its_markers_is_not_followed_nor_touched() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(dir.path().join("Clients")).expect("mkdir");
+        let kb = "---\ntitle: T\nmynota_id: 1\n---\nrestructured\n";
+        fs::write(dir.path().join("Clients/moved.md"), kb).expect("kb");
+
+        let rel = export(
+            dir.path(),
+            Some("gone.md"),
+            "1",
+            "d.md",
+            &doc("1", "T", "a", ""),
+        )
+        .expect("export");
+
+        assert_eq!(rel, "d.md");
+        assert_eq!(read(&dir.path().join("Clients/moved.md")), kb);
+    }
+
+    #[test]
+    fn a_file_changed_between_read_and_rename_is_not_overwritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("f.md");
+        fs::write(&path, "kb wrote this").expect("seed");
+
+        assert!(!write_if_unchanged(&path, "what we read", "ours").expect("write"));
+        assert_eq!(read(&path), "kb wrote this");
+        assert!(!dir.path().join(".f.md.tmp").exists());
+
+        assert!(write_if_unchanged(&path, "kb wrote this", "ours").expect("write"));
+        assert_eq!(read(&path), "ours");
+    }
+
+    #[test]
+    fn a_kb_edit_survives_windows_line_endings_and_a_bom() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fresh = fresh_with("to-summarize", "", "");
+        let first =
+            write_export(dir.path(), None, "1", "d.md", &fresh, &ExportBase::new()).expect("first");
+        let edited = format!(
+            "\u{feff}{}",
+            read(&dir.path().join("d.md"))
+                .replace(
+                    "<!-- mynota:begin summary -->\n",
+                    "<!-- mynota:begin summary -->\nKB\n"
+                )
+                .replace('\n', "\r\n")
+        );
+        fs::write(dir.path().join("d.md"), edited).expect("edit");
+
+        let merged = merge(
+            &read(&dir.path().join("d.md")),
+            &fresh_with("to-summarize", "x", ""),
+            &first.base,
+        )
+        .expect("merge");
+
+        assert!(merged.text.starts_with('\u{feff}'));
+        assert!(merged.text.contains("KB\r\n"), "{:?}", merged.text);
+        assert_eq!(merged.modified, vec!["block:summary"]);
     }
 }
