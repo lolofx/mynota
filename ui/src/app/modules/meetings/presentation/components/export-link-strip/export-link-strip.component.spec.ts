@@ -85,6 +85,23 @@ describe('ExportLinkStripComponent', () => {
     expect(el.querySelector('.modified')).toBeNull();
   });
 
+  it('says a file in the old format is left as it is', () => {
+    const el = render({ state: 'linked', path: '/notes/a.md', unmarked: false, modified: [], legacy: true });
+
+    expect(el.querySelector('.legacy')).not.toBeNull();
+    expect(el.querySelector('.unmarked')).toBeNull();
+  });
+
+  it('names a summary block of the new format with its model', () => {
+    const el = render({
+      state: 'linked',
+      path: '/notes/a.md',
+      modified: ['block:summary:decisions', 'block:pasted:2', 'block:transcript:audio'],
+    });
+
+    expect(el.querySelectorAll('.modified li').length).toBe(3);
+  });
+
   it('shows no warning for a file that is up to date', () => {
     const el = render({ state: 'linked', path: '/notes/a.md', unmarked: false, modified: [] });
 

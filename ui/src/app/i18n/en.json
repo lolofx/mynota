@@ -522,11 +522,13 @@
     "rescan": "Look for it again",
     "modified": "Edited outside Mynota and kept as is (never overwritten):",
     "unmarked": "The exported file has lost its Mynota markers: it is left untouched. Relink to another file or recreate the export (a new file is created next to it).",
+    "legacy": "The exported file is in the old format and has text of yours outside the markers (or an edited block): it is left as it is and no longer follows the meeting.",
     "zone": {
       "block": {
-        "transcript": "Transcript",
-        "summary": "Summary",
-        "notes": "My notes"
+        "transcript": "Transcript{{name}}",
+        "summary": "Summary{{name}}",
+        "pasted": "Pasted summary{{name}}",
+        "notes": "Notes"
       },
       "key": {
         "title": "title",
@@ -534,8 +536,10 @@
         "duration": "duration",
         "language": "language",
         "speakers": "speakers",
+        "sources": "sources",
         "status": "status",
-        "mynota_id": "mynota_id"
+        "mynota_id": "mynota_id",
+        "mynota_format": "mynota_format"
       }
     }
   },

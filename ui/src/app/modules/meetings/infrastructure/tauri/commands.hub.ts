@@ -12,6 +12,7 @@ export interface HubCommandSignatures {
       readonly path: string | null;
       readonly unmarked: boolean;
       readonly modified: readonly string[];
+      readonly legacy: boolean;
     };
   };
   /** Makes the meeting adopt a Markdown file chosen inside the export folder. */

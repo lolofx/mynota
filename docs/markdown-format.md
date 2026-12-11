@@ -1,0 +1,95 @@
+# Mynota Markdown file format (version 2)
+
+Reference for anything that reads or writes a meeting file: Mynota itself and the knowledge base (KB) that shares the export folder. Decision and reasons: [ADR 0025](adr/0025-markdown-file-as-source-of-truth.md). Reader and writer: `app/src-tauri/src/md_parse.rs` and `md_format.rs`.
+
+## Principles
+
+- **The `.md` file is the data.** Mynota reads back everything the KB writes in it. `meeting.json` only keeps what a Markdown file cannot carry (audio, end of each segment, timed words, voice groups, verification flags, fingerprints): a cache attached to the file. When the two differ, the file wins and the cache of the changed lines is dropped.
+- **The markers are the contract**: `<!-- mynota:begin <zone> -->` ... `<!-- mynota:end <zone> -->`, stable English identifiers. Never delete or rename a marker, nor `mynota_id`.
+- **Nothing you write is overwritten.** Mynota writes a zone only for an action made in the app, after re-reading the file. A zone that changed in the file since Mynota last wrote it is left alone and shown as modified; an action that would replace it (regenerate, re-transcribe) asks first. Text outside the markers and front matter keys Mynota does not know are never touched, and an existing file is never rewritten as a whole.
+- The KB may write anywhere: freely outside the markers, inside the blocks following the syntax below.
+- UTF-8 (a BOM is tolerated), line endings kept, atomic writes (hidden temporary `.<name>.tmp`, then rename: a tool watching the folder should ignore these files).
+
+## Front matter
+
+```yaml
+---
+title: Weekly team meeting
+date: 2026-12-11T14:00:00        # local time, no time zone
+duration: 00:52:10               # computed by Mynota, absent without audio
+category: Team                   # computed from the folder, absent at the root (not written yet)
+series: Weekly                   # computed from the folder, absent for a one-off (not written yet)
+tags:
+  - team
+  - client-x
+language: fr                     # absent when not chosen
+speakers:                        # computed from the transcript lines
+  - Me
+  - Alice Martin
+sources:                         # computed: transcripts present
+  - audio
+status: summarized               # to-summarize | summarized | archived
+mynota_id: 0b8f...               # never modify
+mynota_format: 2                 # never modify
+---
+```
+
+Lists use the block style (the one of Obsidian's Properties). A key can hold a scalar, a block list or an inline list `[a, b]` when read.
+
+| Keys | Owner |
+|---|---|
+| `title`, `date`, `tags`, `language`, `status` | the KB may change them; Mynota reads them |
+| `duration`, `speakers`, `sources`, `category`, `series` | computed by Mynota: a change is ignored and recomputed (`category` and `series` from the file's folder) |
+| `mynota_id`, `mynota_format` | never modify |
+| any other key | belongs to the KB, kept as is |
+
+## Block syntax
+
+A block starts with an English title `## <label>`, then its content. French labels exist only in the app. An empty block keeps its markers and has no title; a block the KB fills may add the title or not.
+
+| Block id | Title | Content |
+|---|---|---|
+| `summary:<model>` | `Summary` (`meeting-notes`), `Action items`, `Decisions`, `Key points`, `Divergences`; another model: its id, capitalized | free Markdown following the model (`templates/<model>.json`) |
+| `notes` | `Notes` | free Markdown; a line `[hh:mm:ss] text` is a timed note |
+| `pasted:<n>` | the label of the pasted summary | free Markdown (`<n>` is the stable id of the pasted summary) |
+| `transcript:<source>` | `Transcript (audio)`, `Transcript (<import>)` | one line per segment (below) |
+
+### Transcript lines
+
+```
+[hh:mm:ss] Name: text
+```
+
+- correct the text or the name: allowed, read back (the original text is kept in the app);
+- delete a line: deletes the segment;
+- a line without a timestamp continues the previous segment;
+- a line added with a timestamp creates a segment;
+- do not change the timestamps: they tie the line to the audio;
+- no known speaker: `[hh:mm:ss] text`, or `[hh:mm:ss] ?: text` when the text itself starts like `Name: `.
+
+## Order (new file)
+
+1. front matter
+2. `summary:meeting-notes` ("Summary" in the app)
+3. `summary:action-items`
+4. `summary:decisions`
+5. `summary:key-points`
+6. `summary:divergences` (several sources only; not written yet)
+7. other summary models
+8. `notes`
+9. `pasted:<n>`, one block per pasted summary
+10. `transcript:audio`, then `transcript:<import>` last
+
+The first four summary blocks and `notes` are always written, empty when there is nothing yet. `transcript:audio` exists once the meeting has a transcript. A block added later is inserted at its rank when a neighbouring block is in the file, at the end otherwise.
+
+## File name and place
+
+- one-off meeting: `<root>/<category>/YYYY-MM-DD_hh-mm_<title>.md`
+- meeting of a series: `<root>/<category>/<series>/YYYY-MM-DD_hh-mm_<title>.md`
+- unclassified: `<root>/YYYY-MM-DD_hh-mm_<title>.md`
+
+`<root>` is the export folder. The name never changes after creation. To reclassify, move the file: Mynota follows it by `mynota_id` and recomputes `category` and `series`. (Classification arrives in a later phase; today every file is at the root.)
+
+## Files written by earlier versions (format 1)
+
+A file without `mynota_format` has the blocks `transcript`, `summary` and `notes`. When Mynota rewrites it, it moves it to format 2 only if nothing is lost: no text outside the markers, and each block still as Mynota wrote it. Front matter keys of the KB are kept. Otherwise the file is left exactly as it is, and the meeting shows that its file is in the old format.
