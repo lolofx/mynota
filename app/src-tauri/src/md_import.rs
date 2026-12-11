@@ -70,7 +70,9 @@ pub fn sync_locked(
     }
     let mut imports = md_sync::imports(&parsed, &merged.modified, only_notes);
     // Tags come on every pass: only a change is worth a write.
-    imports.retain(|i| !matches!(i, Import::Tags(t) if *t == meeting.tags));
+    imports.retain(
+        |i| !matches!(i, Import::Tags(t) if crate::classement::normalize_tags(t) == meeting.tags),
+    );
     if imports.is_empty() {
         return none;
     }
@@ -114,6 +116,8 @@ pub fn sync_locked(
                 }
             }
             Import::Tags(value) => {
+                // Written by hand in the file: same notation as the app's own.
+                let value = crate::classement::normalize_tags(&value);
                 if value != meeting.tags {
                     tags = Some(value);
                     report.tags_changed = true;
