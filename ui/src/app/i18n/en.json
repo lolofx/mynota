@@ -83,6 +83,7 @@
       "stayNote": "New location starts empty — existing meetings stay in {{path}} (nothing deleted or merged).",
       "change": "Change…",
       "reset": "Reset to default",
+      "outOfScope": "Mynota can only read its recordings from these folders: {{allowed}}. {{path}} is outside them. To feed your knowledge base, choose the Markdown export folder instead.",
       "restartRequired": "Location changed — restart the app to use the new location."
     },
     "export": {
@@ -166,6 +167,7 @@
     "AUDIO": "The microphone could not be accessed.",
     "MODELS_MISSING": "A required model is missing. For summaries, choose a model to download or set up a summary server in Settings.",
     "PATH": "The selected file location is invalid.",
+    "STORAGE_OUT_OF_SCOPE": "This folder is outside the folders Mynota can read. Choose a folder inside ~/mynota.",
     "UPDATER": "The updater could not install or restart the app.",
     "CANCELLED": "The operation was cancelled.",
     "AUDIO_CHUNKS_DROPPED": "Some audio was dropped during recording; the transcript may be incomplete.",

@@ -19,7 +19,8 @@ export class InMemoryFileDialogFake extends FileDialogPort {
     return this.nextPath;
   }
 
-  override async selectDirectory(): Promise<string | null> {
+  override async selectDirectory(options?: { readonly startInMynotaFolder?: boolean }): Promise<string | null> {
+    void options;
     return this.nextPath;
   }
 
