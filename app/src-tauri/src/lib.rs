@@ -27,17 +27,18 @@ pub mod md_sync;
 pub mod menu;
 pub mod model_init;
 pub mod paths;
+pub mod recording_target;
 pub mod recovery;
 pub mod session;
 pub mod session_manifest;
 pub mod state;
 pub mod storage_prefs;
 pub mod store;
-pub mod tree_sync;
 pub mod summary_models;
 pub mod summary_prefs;
 pub mod template_prefs;
 pub mod transcription_prefs;
+pub mod tree_sync;
 pub mod update_prefs;
 
 use std::path::Path;
@@ -137,6 +138,7 @@ pub fn run() {
             commands::devices::system_audio_status,
             commands::devices::request_system_audio_permission,
             commands::devices::list_audio_sources,
+            commands::new_meeting::create_meeting,
             commands::recording::start_recording,
             commands::recording::stop_recording,
             commands::recording::cancel_recording,

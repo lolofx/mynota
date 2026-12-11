@@ -431,6 +431,10 @@ pub struct RecordingSession {
     /// captures audio, and the meeting is transcribed after it stops (see
     /// [`RecordingSession::start`]).
     pub capture_only: bool,
+    /// True when the session records into a meeting that existed before it
+    /// started (P5): cancelling then drops the recorded audio only, never the
+    /// meeting. Set by `start_recording` after [`RecordingSession::start`].
+    pub keeps_meeting: bool,
 }
 
 /// Grouped capture-selection parameters for [`RecordingSession::start`] —
@@ -661,6 +665,7 @@ impl RecordingSession {
             worker,
             started_at: Instant::now(),
             capture_only,
+            keeps_meeting: false,
         })
     }
 

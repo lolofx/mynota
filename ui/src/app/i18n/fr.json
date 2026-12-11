@@ -212,7 +212,8 @@
     "hint": "Tout reste sur cet appareil.",
     "preparing": "Préparation…",
     "start": "Démarrer une réunion",
-    "import": "Importer un enregistrement"
+    "import": "Importer un enregistrement",
+    "newMeeting": "Nouvelle réunion"
   },
   "templates": {
     "key-points": {
@@ -496,6 +497,8 @@
     "exporting": "Export en cours…",
     "export": "Exporter",
     "droppedAudio": "Une partie de l’audio n’a pas été transcrite. L’enregistrement est intact — retranscrivez depuis l’audio pour récupérer la transcription complète.",
+    "recordAudio": "Enregistrer l’audio",
+    "recordAudioTitle": "Enregistrer l’audio de cette réunion : elle garde ses notes et son fichier",
     "retranscribe": "Retranscrire depuis l’audio",
     "retranscribeTitle": "Retranscrire à partir de l’audio existant",
     "replaceAudioTitle": "Remplacer le fichier audio et retranscrire",

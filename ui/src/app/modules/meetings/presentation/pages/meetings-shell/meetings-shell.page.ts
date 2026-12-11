@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", 426] */
+/* eslint max-lines: ["error", 428] */
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -37,6 +37,7 @@ import type { LiveTranscriptSegmentEdit } from '../../components/live-transcript
 import { formatMmSs } from '../../utils/format-display.util';
 import { createSkillEditorControls } from './meetings-shell.page.skills.support';
 import { createAudioPurgeControls, createCombinedReportControls, createNotesControls, createPastedSummariesControls } from './meetings-shell.page.notes.support';
+import { createNewMeetingControls } from './meetings-shell.page.new-meeting.support';
 import { createTagsControls } from './meetings-shell.page.tags.support';
 import { MeetingTagsComponent } from '../../components/meeting-tags/meeting-tags.component';
 import { createExportLinkControls } from './meetings-shell.page.export-link.support';
@@ -80,6 +81,7 @@ export class MeetingsShellPage implements OnInit {
   protected readonly settings = createSettingsControls(this.facade, this.showAbout, this.destroyRef);
   protected readonly exportLink = createExportLinkControls(this.facade);
   protected readonly tagsControls = createTagsControls();
+  protected readonly newMeeting = createNewMeetingControls(this.facade, this.systemAudioGuard);
   protected readonly exportGate = createExportGateControls();
   /** Stub-tolerant like the other facade reads: shell specs that stub the facade have no `overwrite`. */
   protected readonly overwritePending = computed(() => (this.facade as Partial<Pick<MeetingsFacade, 'overwrite'>>).overwrite?.pending() ?? null);

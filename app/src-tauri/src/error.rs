@@ -71,6 +71,11 @@ pub enum AppError {
     #[error("edited in the exported file: {0:?}")]
     EditedInFile(Vec<String>),
 
+    /// The meeting already holds audio (or a transcript the recording would
+    /// replace): v1 records only into a meeting without audio (P5, plan Q11).
+    #[error("meeting already has audio: {0}")]
+    AlreadyHasAudio(String),
+
     /// The in-flight operation was cancelled by the user.
     #[error("cancelled")]
     Cancelled,
@@ -98,6 +103,7 @@ impl AppError {
             AppError::Path(_) => "PATH",
             AppError::StorageMissing(_) => "STORAGE_MISSING",
             AppError::EditedInFile(_) => "EDITED_IN_FILE",
+            AppError::AlreadyHasAudio(_) => "ALREADY_HAS_AUDIO",
             AppError::Cancelled => "CANCELLED",
             AppError::Updater(_) => "UPDATER",
         }

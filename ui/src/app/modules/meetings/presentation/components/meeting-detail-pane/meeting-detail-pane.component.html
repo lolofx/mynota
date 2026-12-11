@@ -13,6 +13,7 @@
     [startingRecording]="startingRecording()"
     [importing]="importing()"
     (startRecordingRequested)="startRecordingRequested.emit()"
+    (newMeetingRequested)="newMeetingRequested.emit()"
     (importRequested)="importRequested.emit()"
   />
 } @else {
@@ -151,16 +152,28 @@
 
   <ng-template #transcriptContent>
     <div class="pane-toolbar-transcript">
-      <button
-        type="button"
-        class="retranscribe"
-        [disabled]="retranscribeDisabled()"
-        [attr.aria-disabled]="retranscribeDisabled()"
-        [attr.title]="'detail.retranscribeTitle' | transloco"
-        (click)="retranscribe()"
-      >
-        {{ 'detail.retranscribe' | transloco }}
-      </button>
+      @if (canRecordAudio()) {
+        <button
+          type="button"
+          class="record-audio"
+          [attr.title]="'detail.recordAudioTitle' | transloco"
+          (click)="recordAudioRequested.emit()"
+        >
+          {{ 'detail.recordAudio' | transloco }}
+        </button>
+      }
+      @if (!blankMeeting()) {
+        <button
+          type="button"
+          class="retranscribe"
+          [disabled]="retranscribeDisabled()"
+          [attr.aria-disabled]="retranscribeDisabled()"
+          [attr.title]="'detail.retranscribeTitle' | transloco"
+          (click)="retranscribe()"
+        >
+          {{ 'detail.retranscribe' | transloco }}
+        </button>
+      }
       <button
         type="button"
         class="replace-audio"
@@ -171,26 +184,28 @@
       >
         {{ 'detail.replaceAudio' | transloco }}
       </button>
-      <button
-        type="button"
-        class="detect-speakers"
-        [disabled]="diarizeDisabled()"
-        [attr.aria-disabled]="diarizeDisabled()"
-        [attr.aria-busy]="diarizing()"
-        [attr.title]="diarizeDisabledReason() ?? ('detail.detectTitle' | transloco)"
-        (click)="diarize()"
-      >
+      @if (!blankMeeting()) {
+        <button
+          type="button"
+          class="detect-speakers"
+          [disabled]="diarizeDisabled()"
+          [attr.aria-disabled]="diarizeDisabled()"
+          [attr.aria-busy]="diarizing()"
+          [attr.title]="diarizeDisabledReason() ?? ('detail.detectTitle' | transloco)"
+          (click)="diarize()"
+        >
+          @if (diarizing()) {
+            <span class="spinner" aria-hidden="true"></span> {{ 'detail.detecting' | transloco }}
+          } @else {
+            {{ 'detail.detect' | transloco }}
+          }
+        </button>
         @if (diarizing()) {
-          <span class="spinner" aria-hidden="true"></span> {{ 'detail.detecting' | transloco }}
-        } @else {
-          {{ 'detail.detect' | transloco }}
+          <button type="button" class="stop-diarize" (click)="cancelImportRequested.emit()">{{ 'detail.stop' | transloco }}</button>
+          <p class="hint diarize-hint">{{ 'detail.stopHint' | transloco }}</p>
+        } @else if (diarizeDisabledReason(); as reason) {
+          <p class="hint diarize-hint">{{ reason }}</p>
         }
-      </button>
-      @if (diarizing()) {
-        <button type="button" class="stop-diarize" (click)="cancelImportRequested.emit()">{{ 'detail.stop' | transloco }}</button>
-        <p class="hint diarize-hint">{{ 'detail.stopHint' | transloco }}</p>
-      } @else if (diarizeDisabledReason(); as reason) {
-        <p class="hint diarize-hint">{{ reason }}</p>
       }
       <!-- Escape hatch for the destructive "Delete section…" path: each label
            (computed shell-side from the standing undo op) doubles as the

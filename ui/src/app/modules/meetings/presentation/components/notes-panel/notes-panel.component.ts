@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { renderMarkdown } from '../summary-panel/markdown-render.util';
@@ -29,11 +29,19 @@ export class NotesPanelComponent {
   readonly clockSec = input<number | null>(null);
   readonly saving = input(false);
   readonly error = input<string | null>(null);
+  /** Bumped by the shell to open the panel (a meeting just created starts on its notes, P5). */
+  readonly openRequest = input(0);
 
   readonly textChanged = output<string>();
   readonly noteAdded = output<string>();
 
   protected readonly open = signal(false);
+  private readonly openOnRequest = effect(() => {
+    if (this.openRequest() > 0) {
+      this.open.set(true);
+      this.preview.set(false);
+    }
+  });
   protected readonly preview = signal(false);
   protected readonly draft = signal('');
   protected readonly rendered = computed(() => (this.preview() ? renderMarkdown(this.text()) : ''));

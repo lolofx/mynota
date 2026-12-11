@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import type { AudioDevice, AudioLevel } from '../../core/models/audio-device.model';
 import type { AudioSource } from '../../core/models/audio-source.model';
 import type { CaptureSource, SystemAudioStatus } from '../../core/models/capture-source.model';
-import type { Meeting } from '../../core/models/meeting.model';
+import type { Meeting, MeetingId } from '../../core/models/meeting.model';
 import { toMeetingId } from '../../core/models/meeting.model';
 import type {
   RecordingHealthEvent,
@@ -33,15 +33,28 @@ export class TauriRecorderAdapter extends RecorderPort {
     source?: CaptureSource,
     systemSource?: string,
     hints?: RecordingHints,
+    meetingId?: MeetingId,
   ): Promise<Meeting> {
     const dto = await invokeCommand('start_recording', {
       title,
+      ...(meetingId !== undefined ? { meetingId } : {}),
       ...(deviceName !== undefined ? { device: deviceName } : {}),
       ...(source !== undefined ? { source } : {}),
       ...(systemSource !== undefined ? { systemSource } : {}),
       ...(hints !== undefined && hints.language !== AUTO_AUDIO_LANGUAGE ? { language: hints.language } : {}),
       ...(hints?.speakers != null ? { speakers: hints.speakers } : {}),
       ...(hints?.folderId ? { folderId: hints.folderId } : {}),
+    });
+    return mapMeetingDtoToDomain(dto);
+  }
+
+  override async createMeeting(title: string, hints?: RecordingHints, tags?: readonly string[]): Promise<Meeting> {
+    const dto = await invokeCommand('create_meeting', {
+      title,
+      ...(hints !== undefined && hints.language !== AUTO_AUDIO_LANGUAGE ? { language: hints.language } : {}),
+      ...(hints?.speakers != null ? { speakers: hints.speakers } : {}),
+      ...(hints?.folderId ? { folderId: hints.folderId } : {}),
+      ...(tags !== undefined && tags.length > 0 ? { tags } : {}),
     });
     return mapMeetingDtoToDomain(dto);
   }
