@@ -38,8 +38,18 @@ export class ExportLinkStripComponent {
   /** Zones edited in the knowledge base, shown only for a linked file. */
   protected readonly modifiedZones = computed(() => (this.link()?.state === 'linked' ? (this.link()?.modified ?? []) : []));
 
-  /** Translation key of a zone name such as `block:summary`. */
+  /** A linked file in the old format, left as it is. */
+  protected readonly legacy = computed(() => this.link()?.state === 'linked' && this.link()?.legacy === true);
+
+  /** Translation key of a zone name such as `block:summary:meeting-notes` (kind, then what it is). */
   protected zoneKey(zone: string): string {
-    return `exportLink.zone.${zone.replace(':', '.')}`;
+    const [kind, name] = zone.split(':');
+    return `exportLink.zone.${kind}.${name}`;
+  }
+
+  /** The part of a zone name after its kind and block family, e.g. the summary model, already in parentheses. */
+  protected zoneParams(zone: string): { name: string } {
+    const rest = zone.split(':').slice(2).join(':');
+    return { name: rest === '' ? '' : ` (${rest})` };
   }
 }

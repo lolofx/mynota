@@ -1,6 +1,6 @@
 # ADR 0019: Markdown Export Contract and Export Folder
 
-**Status**: Proposed (Windows fork)
+**Status**: Proposed (Windows fork). Superseded in part by [ADR 0025](0025-markdown-file-as-source-of-truth.md) (file layout, ordering and ownership of the exported file)
 **Date**: 2026-10-28
 **Builds on**: [ADR 0017: Record Then Transcribe on Windows](0017-record-then-transcribe-on-windows.md), [ADR 0018: Optional, Selectable Summary Model](0018-optional-selectable-summary-model.md)
 **Context**: The fork does not summarize in the app by default. The Markdown file is the only interface with the tooling that reads a meeting afterwards (an LLM driven by the user's own skills), so its shape matters more than the in-app views. The export written until now was a bullet list with raw second counts (`[123.4s - 126.0s]`), no metadata, and it needed a save dialog each time.

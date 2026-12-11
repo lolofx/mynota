@@ -9,6 +9,8 @@ export interface ExportLink {
   readonly unmarked?: boolean;
   /** Zones of the file edited outside Mynota (`block:summary`, `key:status`...) and left alone. */
   readonly modified?: readonly string[];
+  /** The file is in the old format (before ADR 0025) and is left as it is. */
+  readonly legacy?: boolean;
 }
 
 /**

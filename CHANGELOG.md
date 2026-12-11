@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Markdown file format 2** ([ADR 0025](docs/adr/0025-markdown-file-as-source-of-truth.md), [format reference](docs/markdown-format.md)) - the file is the data. One marked block per section (`summary:<model>`, `notes`, `pasted:<n>`, `transcript:audio`) in a new order (summaries, notes, pasted summaries, transcript), English titles, block-style lists, `sources` and `mynota_format: 2` in the front matter. A file in the old format moves to the new one when it is rewritten and nothing is lost; otherwise (text of yours outside the markers, an edited block) it is left as it is and the meeting says so. Reading the file for display comes later.
+
 ### Fixed
 
 - **The Markdown export no longer overwrites what Mynota did not write** - a summary filled in by a note-taking tool, a changed `status` or `tags`/`speakers` lists are kept: each part of the file (every block, every front matter key Mynota owns) is rewritten only while it still holds what Mynota wrote last, and the meeting shows which parts were edited elsewhere. An existing file is never replaced whole any more: a file without Mynota markers is left untouched and the export goes to a numbered name. A file with a UTF-8 byte order mark is accepted and keeps it. A file moved inside the export folder is followed instead of duplicated, the file is read again just before it is replaced, and notes are exported a few seconds after typing stops instead of at every save.
