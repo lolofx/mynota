@@ -28,6 +28,17 @@ pub const OWNED_KEYS: [&str; 9] = [
     "mynota_format",
 ];
 
+/// Owned keys the app computes itself (P3): an edit in the file is ignored and
+/// the computed value written back. The other owned keys are read from the
+/// file when it changes (`title`, `date`, `language`, `status`).
+pub const CALCULATED_KEYS: [&str; 3] = ["duration", "speakers", "sources"];
+
+/// Whether `zone` is the zone of a [`CALCULATED_KEYS`] key.
+pub fn is_calculated(zone: &str) -> bool {
+    zone.strip_prefix("key:")
+        .is_some_and(|key| CALCULATED_KEYS.contains(&key))
+}
+
 /// Zone name of a marked block.
 pub fn block_zone(name: &str) -> String {
     format!("block:{name}")
