@@ -56,6 +56,13 @@ pub enum AppError {
     #[error("path error: {0}")]
     Path(String),
 
+    /// A candidate storage folder lies outside the folders the webview may
+    /// read. The payload is `rejected|allowed1|allowed2…` (see
+    /// [`crate::storage_scope::scope_refusal_payload`]); the UI builds its
+    /// translated message from it.
+    #[error("{0}")]
+    StorageOutOfScope(String),
+
     /// The persisted storage pointer names a directory that no longer
     /// exists (unplugged drive, deleted folder, revoked iCloud grant).
     /// Distinct from [`AppError::Path`] so the UI can offer a Reset
@@ -90,6 +97,7 @@ impl AppError {
             AppError::Busy(_) => "BUSY",
             AppError::ModelsMissing(_) => "MODELS_MISSING",
             AppError::Path(_) => "PATH",
+            AppError::StorageOutOfScope(_) => "STORAGE_OUT_OF_SCOPE",
             AppError::StorageMissing(_) => "STORAGE_MISSING",
             AppError::Cancelled => "CANCELLED",
             AppError::Updater(_) => "UPDATER",
