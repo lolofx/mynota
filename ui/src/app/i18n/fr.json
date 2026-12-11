@@ -225,7 +225,7 @@
       "description": "Extrait les actions concrètes, avec leur responsable et leur échéance lorsqu’elles sont mentionnées."
     },
     "meeting-notes": {
-      "label": "Compte rendu",
+      "label": "Résumé",
       "description": "Produit un compte rendu complet : un résumé général, le fil des discussions et la liste des décisions."
     },
     "decisions": {
@@ -474,6 +474,11 @@
     "closeSettings": "Fermer les paramètres"
   },
   "detail": {
+    "tabNotes": "Mes notes",
+    "tabPasted": "Résumés collés",
+    "editedInFile": "Modifié dans le fichier",
+    "generateCombined": "Générer…",
+    "generateCombinedTitle": "Rapport combiné de plusieurs types de résumé",
     "captureMicrophone": "Microphone",
     "captureSystem": "Audio système",
     "captureMixed": "Micro + système",

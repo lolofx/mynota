@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { setViewportWidth } from '../../../application/testing/viewport.helper';
 import { vi } from 'vitest';
 
 import type { Meeting } from '../../../core/models/meeting.model';
@@ -26,6 +27,10 @@ class MockMeetingsFacade {
  * project's max-lines limit.
  */
 describe('MeetingDetailPaneComponent diarize loading state', () => {
+  // P6: the narrow default tab is no longer the transcript; the wide layout shows both columns.
+  beforeEach(() => setViewportWidth(1400));
+  afterEach(() => setViewportWidth(1024));
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [MeetingDetailPaneComponent, AudioPlayerComponent],

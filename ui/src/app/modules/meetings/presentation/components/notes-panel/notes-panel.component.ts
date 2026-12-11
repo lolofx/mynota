@@ -35,7 +35,10 @@ export class NotesPanelComponent {
   readonly textChanged = output<string>();
   readonly noteAdded = output<string>();
 
+  /** Hosted in a tab or panel of its own: always open, without the fold button. */
+  readonly embedded = input(false);
   protected readonly open = signal(false);
+  protected readonly shown = computed(() => this.embedded() || this.open());
   private readonly openOnRequest = effect(() => {
     if (this.openRequest() > 0) {
       this.open.set(true);

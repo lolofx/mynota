@@ -1,4 +1,5 @@
 import { computed, signal } from '@angular/core';
+import { setViewportWidth } from '../../../application/testing/viewport.helper';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, type ParamMap } from '@angular/router';
@@ -42,6 +43,10 @@ const readyModelsStatus: ModelsStatus = {
  * integration spec's job.
  */
 describe('MeetingsShellPage boot resume (ADR 0011)', () => {
+  // P6: the narrow default tab is no longer the transcript; the wide layout shows both columns.
+  beforeEach(() => setViewportWidth(1400));
+  afterEach(() => setViewportWidth(1024));
+
   const meetings = signal<readonly Meeting[]>([]);
   const selectedMeeting = signal<Meeting | undefined>(undefined);
   const modelsStatus = signal<ModelsStatus | undefined>(readyModelsStatus);

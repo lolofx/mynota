@@ -49,6 +49,8 @@ describe('MeetingDetailPaneComponent "Detect speakers" while a summary is genera
     fixture.componentRef.setInput('modelsStatus', diarizationReadyStatus);
     fixture.componentRef.setInput('hasSystemTrack', true);
     fixture.detectChanges();
+    fixture.componentInstance.selectTab('transcript');
+    fixture.detectChanges();
     return fixture;
   };
 
