@@ -1,3 +1,4 @@
+import { toFolderId } from '../../core/models/folder.model';
 import { InMemoryPreferencesFake } from '../testing/in-memory-preferences.fake';
 import { AUDIO_LANGUAGE_PREFERENCE_KEY } from './meetings-store-preferences.util';
 import { RecordingHintsState } from './recording-hints.state';
@@ -56,5 +57,16 @@ describe('RecordingHintsState', () => {
     state.clearNextRecording();
 
     expect(state.speakers()).toBeNull();
+  });
+
+  it('carries the folder chosen for the next recording, and only for that one', () => {
+    const state = new RecordingHintsState(new InMemoryPreferencesFake());
+    state.setFolder(toFolderId('c1'));
+
+    expect(state.current()).toEqual({ language: 'auto', speakers: null, folderId: toFolderId('c1') });
+
+    state.clearNextRecording();
+
+    expect(state.current()).toEqual({ language: 'auto', speakers: null });
   });
 });

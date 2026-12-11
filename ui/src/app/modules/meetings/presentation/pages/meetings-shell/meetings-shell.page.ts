@@ -37,6 +37,8 @@ import type { LiveTranscriptSegmentEdit } from '../../components/live-transcript
 import { formatMmSs } from '../../utils/format-display.util';
 import { createSkillEditorControls } from './meetings-shell.page.skills.support';
 import { createAudioPurgeControls, createCombinedReportControls, createNotesControls, createPastedSummariesControls } from './meetings-shell.page.notes.support';
+import { createTagsControls } from './meetings-shell.page.tags.support';
+import { MeetingTagsComponent } from '../../components/meeting-tags/meeting-tags.component';
 import { createExportLinkControls } from './meetings-shell.page.export-link.support';
 import { createExportGateControls, createExportSyncControls } from './meetings-shell.page.export-sync.support';
 import { buildExportFilename, CHECKING_SYSTEM_AUDIO, createLayoutControls, createSettingsControls, createSidebarNarrowControls, createSummaryInstructionControls, createUpdateHandlers, describeLatestSpeakerUndo, describeLatestTranscriptUndo, loadUpdatesOnLaunch, MeetingOpQueue, runErrorRetry, runLiveSegmentEdited, runMeetingDeleted, runMeetingMoveRequested, runSegmentEdited, runSummarize } from './meetings-shell.page.support';
@@ -48,7 +50,7 @@ import { buildExportFilename, CHECKING_SYSTEM_AUDIO, createLayoutControls, creat
  */
 @Component({
   selector: 'app-meetings-shell-page',
-  imports: [AudioPurgeStripComponent, CombinedReportComponent, TemplatePromptDialogComponent, PastedSummariesComponent, NotesPanelComponent, ExportLinkStripComponent, MeetingSidebarComponent, SidebarSplitterComponent, MeetingDetailPaneComponent, RecordControlComponent, AttributionComponent, SettingsComponent, UpdateConsentDialogComponent, SystemAudioBlockDialogComponent, ExportFolderGateComponent, OverwriteConfirmDialogComponent, UpdateBannerComponent, TranslocoPipe],
+  imports: [AudioPurgeStripComponent, CombinedReportComponent, TemplatePromptDialogComponent, PastedSummariesComponent, NotesPanelComponent, ExportLinkStripComponent, MeetingTagsComponent, MeetingSidebarComponent, SidebarSplitterComponent, MeetingDetailPaneComponent, RecordControlComponent, AttributionComponent, SettingsComponent, UpdateConsentDialogComponent, SystemAudioBlockDialogComponent, ExportFolderGateComponent, OverwriteConfirmDialogComponent, UpdateBannerComponent, TranslocoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './meetings-shell.page.html',
   styleUrl: './meetings-shell.page.scss',
@@ -77,6 +79,7 @@ export class MeetingsShellPage implements OnInit {
   /** Settings-modal surface: `showSettings()` + toggle/backdrop handlers; opens on native menu requests (see `createSettingsControls`). */
   protected readonly settings = createSettingsControls(this.facade, this.showAbout, this.destroyRef);
   protected readonly exportLink = createExportLinkControls(this.facade);
+  protected readonly tagsControls = createTagsControls();
   protected readonly exportGate = createExportGateControls();
   /** Stub-tolerant like the other facade reads: shell specs that stub the facade have no `overwrite`. */
   protected readonly overwritePending = computed(() => (this.facade as Partial<Pick<MeetingsFacade, 'overwrite'>>).overwrite?.pending() ?? null);
@@ -406,13 +409,15 @@ export class MeetingsShellPage implements OnInit {
     void this.facade.createFolder(name);
   }
 
+  onSeriesCreated(event: { parentId: FolderId; name: string }): void {
+    void this.facade.createFolder(event.name, event.parentId);
+  }
+
   onFolderRenamed(event: { id: FolderId; name: string }): void {
     void this.facade.renameFolder(event.id, event.name);
   }
 
-  onFolderDeleted(id: FolderId): void {
-    void this.facade.deleteFolder(id);
-  }
+  onFolderDeleted(id: FolderId): void { void this.facade.deleteFolder(id); }
 
   onFolderToggled(id: FolderId): void {
     this.facade.toggleFolderExpanded(id);

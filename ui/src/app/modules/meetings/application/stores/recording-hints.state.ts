@@ -6,6 +6,7 @@ import {
   toExpectedSpeakers,
   type RecordingHints,
 } from '../../core/models/recording-hints.model';
+import type { FolderId } from '../../core/models/folder.model';
 import type { PreferencesPort } from '../../core/ports/preferences.port';
 import { AUDIO_LANGUAGE_PREFERENCE_KEY } from './meetings-store-preferences.util';
 
@@ -21,7 +22,10 @@ export class RecordingHintsState {
   private readonly defaultLanguageSignal = signal(AUTO_AUDIO_LANGUAGE);
   private readonly languageOverride = signal<string | null>(null);
   private readonly speakersSignal = signal<number | null>(null);
+  private readonly folderSignal = signal<FolderId | null>(null);
 
+  /** Category or series chosen for the next recording; `null` = unclassified. */
+  readonly folderId = this.folderSignal.asReadonly();
   /** The Settings default ('auto' = not specified). */
   readonly defaultLanguage = this.defaultLanguageSignal.asReadonly();
   /** The language the next recording uses: the launch-time pick, else the default. */
@@ -52,14 +56,21 @@ export class RecordingHintsState {
     this.speakersSignal.set(toExpectedSpeakers(count));
   }
 
+  /** Folder of the next recording only. */
+  setFolder(id: FolderId | null): void {
+    this.folderSignal.set(id);
+  }
+
   /** What `start_recording` receives for the next recording. */
   current(): RecordingHints {
-    return { language: this.language(), speakers: this.speakersSignal() };
+    const folderId = this.folderSignal();
+    return { language: this.language(), speakers: this.speakersSignal(), ...(folderId ? { folderId } : {}) };
   }
 
   /** The launch-time choices were for one meeting: the next starts from the default. */
   clearNextRecording(): void {
     this.languageOverride.set(null);
     this.speakersSignal.set(null);
+    this.folderSignal.set(null);
   }
 }

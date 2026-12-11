@@ -3,6 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { I18n } from '../../../../../i18n/i18n.service';
 
 import type { Folder, FolderId } from '../../../core/models/folder.model';
+import { folderPath, orderFolderTree } from '../../../core/models/folder-tree.util';
 import type { Meeting, MeetingId } from '../../../core/models/meeting.model';
 import { formatMeetingListMeta, formatMeetingTitle } from '../../utils/format-display.util';
 import type { DropEdge } from '../../utils/reorder-geometry.util';
@@ -96,7 +97,7 @@ export class MeetingListItemComponent {
   /** "No folder" (top-level) always comes first, followed by `folders()` in display order. */
   protected readonly folderMenuOptions = computed<readonly FolderMenuOption[]>(() => [
     { id: null, name: this.i18n.t('folders.noFolder') },
-    ...this.folders().map((folder) => ({ id: folder.id, name: folder.name })),
+    ...orderFolderTree(this.folders()).map(({ folder }) => ({ id: folder.id, name: folderPath(this.folders(), folder) })),
   ]);
 
   activate(): void {

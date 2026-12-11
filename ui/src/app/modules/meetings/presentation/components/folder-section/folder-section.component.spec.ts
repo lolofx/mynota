@@ -257,4 +257,32 @@ describe('FolderSectionComponent — drop target', () => {
     // Assert
     expect(root.classList.contains('drop-hover')).toBe(false);
   });
+
+  describe('series', () => {
+    it('a category adds a series with the trimmed name', () => {
+      const fixture = createFixture();
+      const created: { parentId: FolderId; name: string }[] = [];
+      fixture.componentInstance.seriesCreated.subscribe((event) => created.push(event));
+
+      fixture.nativeElement.querySelector('.add-series').click();
+      fixture.detectChanges();
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('.rename-input');
+      input.value = '  Point hebdo ';
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+
+      expect(created).toEqual([{ parentId: folder.id, name: 'Point hebdo' }]);
+      expect(fixture.nativeElement.querySelector('.rename-input')).toBeNull();
+    });
+
+    it('a series has no add button and is flagged for the indentation', () => {
+      const fixture = createFixture();
+      fixture.componentRef.setInput('depth', 1);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.add-series')).toBeNull();
+      expect(fixture.nativeElement.classList.contains('series')).toBe(true);
+    });
+  });
 });

@@ -89,4 +89,17 @@ describe('TauriFolderRepositoryAdapter', () => {
     expect(receivedCmd).toBe('delete_folder');
     expect(receivedArgs).toEqual({ folderId: 'f-1' });
   });
+
+  it('create() sends parentId to create a series, and maps it back', async () => {
+    let receivedArgs: unknown;
+    installTauriInternalsStub((_cmd, args) => {
+      receivedArgs = args;
+      return { id: 's-1', name: 'Point', createdAt: '2026-01-15T09:00:00Z', position: 1, parentId: 'c-1' };
+    });
+
+    const created = await adapter.create('Point', toFolderId('c-1'));
+
+    expect(receivedArgs).toEqual({ name: 'Point', parentId: 'c-1' });
+    expect(created.parentId).toBe(toFolderId('c-1'));
+  });
 });

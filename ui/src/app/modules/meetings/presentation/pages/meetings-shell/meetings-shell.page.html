@@ -19,6 +19,8 @@
         [selectedAudioSource]="facade.selectedAudioSource()"
         [audioLanguage]="facade.recordingHints.language()"
         [expectedSpeakers]="facade.recordingHints.speakers()"
+        [folders]="facade.folders()"
+        [folderId]="facade.recordingHints.folderId()"
         [effectiveSystemSource]="facade.effectiveSystemSource()"
         [level]="facade.level()"
         [elapsedLabel]="elapsedLabel()"
@@ -31,6 +33,7 @@
         (audioSourceSelected)="onAudioSourceSelected($event)"
         (audioLanguageSelected)="facade.recordingHints.setLanguage($event)"
         (expectedSpeakersChanged)="facade.recordingHints.setSpeakers($event)"
+        (folderSelected)="facade.recordingHints.setFolder($event)"
         (permissionRequested)="onPermissionRequested()"
         (recordClicked)="onRecord()"
         (stopClicked)="onStop()"
@@ -82,6 +85,7 @@
           (folderCreated)="onFolderCreated($event)"
           (folderRenamed)="onFolderRenamed($event)"
           (folderDeleted)="onFolderDeleted($event)"
+          (seriesCreated)="onSeriesCreated($event)"
           (folderToggled)="onFolderToggled($event)"
           (meetingArchiveToggled)="onMeetingArchiveToggled($event)"
           (meetingFolderChanged)="onMeetingFolderChanged($event)"
@@ -105,6 +109,14 @@
             (recreateRequested)="exportLink.onRecreate()"
             (unlinkRequested)="exportLink.onUnlink()"
           />
+          @if (tagsControls.available) {
+            <app-meeting-tags
+              [tags]="tagsControls.tags()"
+              [suggestions]="tagsControls.suggestions()"
+              [error]="tagsControls.error()"
+              (tagsChanged)="tagsControls.onChanged($event)"
+            />
+          }
         }
         <app-meeting-detail-pane
           [meeting]="facade.selectedMeeting()"
