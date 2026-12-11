@@ -519,7 +519,25 @@
     "recreate": "Recréer l'export",
     "exportNow": "Exporter maintenant",
     "unlink": "Délier",
-    "rescan": "La chercher à nouveau"
+    "rescan": "La chercher à nouveau",
+    "modified": "Modifié en dehors de Mynota et conservé tel quel (jamais écrasé) :",
+    "unmarked": "Le fichier exporté a perdu les balises Mynota : il n'est pas touché. Reliez-le à un autre fichier ou recréez l'export (un nouveau fichier est créé à côté).",
+    "zone": {
+      "block": {
+        "transcript": "Transcript",
+        "summary": "Résumé",
+        "notes": "Mes notes"
+      },
+      "key": {
+        "title": "titre",
+        "date": "date",
+        "duration": "durée",
+        "language": "langue",
+        "speakers": "interlocuteurs",
+        "status": "statut",
+        "mynota_id": "mynota_id"
+      }
+    }
   },
   "notes": {
     "title": "Mes notes",

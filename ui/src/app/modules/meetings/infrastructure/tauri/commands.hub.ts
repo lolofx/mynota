@@ -7,7 +7,12 @@ export interface HubCommandSignatures {
   /** Whether the meeting's exported file is linked, missing or never exported (ADR 0022). */
   readonly get_export_link: {
     args: { readonly meetingId: string };
-    result: { readonly state: 'linked' | 'missing' | 'notExported' | 'noFolder'; readonly path: string | null };
+    result: {
+      readonly state: 'linked' | 'missing' | 'notExported' | 'noFolder';
+      readonly path: string | null;
+      readonly unmarked: boolean;
+      readonly modified: readonly string[];
+    };
   };
   /** Makes the meeting adopt a Markdown file chosen inside the export folder. */
   readonly relink_export: { args: { readonly meetingId: string; readonly file: string }; result: void };
