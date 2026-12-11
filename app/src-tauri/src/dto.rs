@@ -391,6 +391,12 @@ pub struct MeetingDto {
     pub audio_language: Option<String>,
     /// Remote speaker count announced before recording, or `null`.
     pub expected_speakers: Option<u8>,
+    /// Tags read from the exported file.
+    pub tags: Vec<String>,
+    /// Zones last written in the exported file and not rewritten since
+    /// (`block:transcript:audio`, `block:summary:<model>`): replacing one
+    /// needs the user's confirmation.
+    pub file_edited: Vec<String>,
 }
 
 impl MeetingDto {
@@ -434,6 +440,8 @@ impl From<Meeting> for MeetingDto {
             transcription_pending: false,
             audio_language: meeting.audio_language,
             expected_speakers: meeting.expected_speakers,
+            tags: meeting.tags,
+            file_edited: meeting.file_edited.into_iter().collect(),
         }
     }
 }
