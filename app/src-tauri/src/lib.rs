@@ -169,6 +169,7 @@ pub fn run() {
             commands::folders::delete_folder,
             commands::folders::set_meeting_folder,
             commands::placement::set_meeting_placement,
+            commands::tags::set_meeting_tags,
             commands::templates::list_templates,
             commands::templates::get_template_prompt,
             commands::templates::set_template_prompt,

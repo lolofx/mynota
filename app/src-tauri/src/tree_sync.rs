@@ -213,7 +213,9 @@ pub fn refile_meeting(
         .with_location(location.category.clone(), location.series.clone())
         .with_folder(folder_at(folders, location))
         .with_export_path(relative);
-    meetings.save(&updated)?;
+    if updated != meeting {
+        meetings.save(&updated)?;
+    }
     Ok(updated)
 }
 
@@ -272,7 +274,8 @@ pub fn create_folder(
             Some(parent_folder.map_or(name.as_str(), |p| p.name.as_str())),
             parent_folder.map(|_| name.as_str()),
         );
-        classement::check_length(root, &format!("{}/x.md", location.dir())).map_err(AppError::Path)?;
+        classement::check_length(root, &format!("{}/x.md", location.dir()))
+            .map_err(AppError::Path)?;
         fs::create_dir_all(root.join(location.dir()))?;
     }
     folders.create_in(&name, parent)
@@ -298,9 +301,10 @@ pub fn rename_folder(
     if name == existing.name {
         return Ok(existing);
     }
-    if all.iter().any(|f| {
-        f.id != id && f.parent_id == existing.parent_id && same_name(&f.name, &name)
-    }) {
+    if all
+        .iter()
+        .any(|f| f.id != id && f.parent_id == existing.parent_id && same_name(&f.name, &name))
+    {
         return Err(store_err("a folder with this name already exists"));
     }
     let old = location_of_folder(&all, id).unwrap_or_default();
@@ -312,7 +316,8 @@ pub fn rename_folder(
     let new = location_of_folder(&renamed_all, id).unwrap_or_default();
     if let Some(root) = root {
         if root.join(old.dir()).is_dir() {
-            classement::check_length(root, &format!("{}/x.md", new.dir())).map_err(AppError::Path)?;
+            classement::check_length(root, &format!("{}/x.md", new.dir()))
+                .map_err(AppError::Path)?;
             fs::rename(root.join(old.dir()), root.join(new.dir())).map_err(|e| {
                 store_err(format!(
                     "the folder could not be renamed (is it open elsewhere?): {e}"
@@ -354,12 +359,17 @@ pub fn delete_folder(
     id: FolderId,
 ) -> Result<(), AppError> {
     let all = folders.list()?;
-    let location = location_of_folder(&all, id).ok_or_else(|| AppError::NotFound(id.to_string()))?;
+    let location =
+        location_of_folder(&all, id).ok_or_else(|| AppError::NotFound(id.to_string()))?;
     if all.iter().any(|f| f.parent_id == Some(id)) {
-        return Err(store_err("the folder still contains series: delete them first"));
+        return Err(store_err(
+            "the folder still contains series: delete them first",
+        ));
     }
     if meetings.list()?.iter().any(|m| m.folder_id == Some(id)) {
-        return Err(store_err("the folder is not empty: move its meetings first"));
+        return Err(store_err(
+            "the folder is not empty: move its meetings first",
+        ));
     }
     if let Some(root) = root {
         let dir = root.join(location.dir());
