@@ -228,6 +228,11 @@ export class MeetingsFacade {
   clearError = (): void => this.store.clearError();
   loadMeetings = (): Promise<void> =>
     this.guarded(async () => this.store.setMeetings(await this.listMeetingsUseCase.list()), 'loadMeetings');
+  /** Re-reads the folders (the export folder tree: what the knowledge base created or moved) and the list that follows them (P4). */
+  refreshTree = async (): Promise<void> => {
+    await this.loadFolders();
+    await this.loadMeetings();
+  };
   /** Re-reads the open meeting after the exported file changed it (P3); keeps the list, summary tabs and undo stacks coherent. */
   reloadFromExport = (id: MeetingId): Promise<void> => runReloadFromExport(this.store, this.openMeetingUseCase, id);
   openMeeting = (id: MeetingId): Promise<void> =>
@@ -454,8 +459,11 @@ export class MeetingsFacade {
 
   loadFolders = (): Promise<void> =>
     this.guarded(async () => this.store.setFolders(await this.listFoldersUseCase.execute()), 'loadFolders');
-  createFolder = (name: string): Promise<void> =>
-    this.guarded(async () => this.store.addFolder(await this.createFolderUseCase.execute(name)), 'createFolder');
+  createFolder = (name: string, parentId?: FolderId): Promise<void> =>
+    this.guarded(
+      async () => this.store.addFolder(await this.createFolderUseCase.execute(name, parentId)),
+      'createFolder',
+    );
   renameFolder = (id: FolderId, name: string): Promise<void> =>
     this.guarded(async () => this.store.updateFolder(await this.renameFolderUseCase.execute(id, name)), 'renameFolder');
 

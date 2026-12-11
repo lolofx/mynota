@@ -6,7 +6,7 @@ import type { Meeting, MeetingId } from '../../../core/models/meeting.model';
 import { MeetingListItemComponent } from '../meeting-list-item/meeting-list-item.component';
 import type { DropEdge } from '../../utils/reorder-geometry.util';
 
-type FolderSectionMode = 'idle' | 'renaming' | 'confirming-delete';
+type FolderSectionMode = 'idle' | 'renaming' | 'confirming-delete' | 'adding-series';
 
 /**
  * One folder's disclosure in the sidebar: a header (toggle, inline rename,
@@ -36,6 +36,7 @@ type FolderSectionMode = 'idle' | 'renaming' | 'confirming-delete';
   host: {
     '[class.drop-accepting]': 'dropAccepting()',
     '[class.drop-hover]': 'effectiveHover()',
+    '[class.series]': 'depth() === 1',
     '(dragover)': 'onDragOver($event)',
     '(dragleave)': 'onDragLeave()',
     '(drop)': 'onDrop($event)',
@@ -43,6 +44,8 @@ type FolderSectionMode = 'idle' | 'renaming' | 'confirming-delete';
 })
 export class FolderSectionComponent {
   readonly folder = input.required<Folder>();
+  /** 0 for a category, 1 for a series (indented, cannot hold another folder). */
+  readonly depth = input<0 | 1>(0);
   readonly meetings = input<readonly Meeting[]>([]);
   readonly expanded = input(false);
   readonly selectedId = input<MeetingId | null>(null);
@@ -60,6 +63,8 @@ export class FolderSectionComponent {
   readonly toggled = output<FolderId>();
   readonly renamed = output<{ id: FolderId; name: string }>();
   readonly deleted = output<FolderId>();
+  /** A new series of this category, named by the user. */
+  readonly seriesCreated = output<{ parentId: FolderId; name: string }>();
   readonly meetingSelected = output<MeetingId>();
   readonly meetingDeleted = output<MeetingId>();
   readonly meetingDragStarted = output<MeetingId>();
@@ -78,6 +83,7 @@ export class FolderSectionComponent {
   protected readonly mode = signal<FolderSectionMode>('idle');
   protected readonly renameDraft = signal('');
   protected readonly bodyId = computed(() => `folder-meetings-${this.folder().id}`);
+  protected readonly seriesDraft = signal('');
   protected readonly dragOver = signal(false);
   /**
    * `dragOver()` alone can go stale: it is only cleared by a `dragleave`/
@@ -118,6 +124,27 @@ export class FolderSectionComponent {
   cancelRename(event: Event): void {
     event.stopPropagation();
     this.mode.set('idle');
+  }
+
+  startAddSeries(event: Event): void {
+    event.stopPropagation();
+    this.seriesDraft.set('');
+    this.mode.set('adding-series');
+  }
+
+  onSeriesInput(event: Event): void {
+    this.seriesDraft.set((event.target as HTMLInputElement).value);
+  }
+
+  /** Commits the trimmed draft via `seriesCreated`; a blank draft is ignored and leaves the input open. */
+  commitSeries(event: Event): void {
+    event.stopPropagation();
+    const trimmed = this.seriesDraft().trim();
+    if (!trimmed) {
+      return;
+    }
+    this.mode.set('idle');
+    this.seriesCreated.emit({ parentId: this.folder().id, name: trimmed });
   }
 
   startDelete(event: Event): void {

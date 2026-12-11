@@ -13,8 +13,8 @@ export class TauriFolderRepositoryAdapter extends FolderRepositoryPort {
     return dtos.map(mapFolderDtoToDomain);
   }
 
-  override async create(name: string): Promise<Folder> {
-    const dto = await invokeCommand('create_folder', { name });
+  override async create(name: string, parentId?: FolderId): Promise<Folder> {
+    const dto = await invokeCommand('create_folder', parentId === undefined ? { name } : { name, parentId });
     return mapFolderDtoToDomain(dto);
   }
 

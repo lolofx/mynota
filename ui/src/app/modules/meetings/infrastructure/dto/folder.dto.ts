@@ -6,4 +6,6 @@ export interface FolderDto {
   readonly name: string;
   readonly createdAt: string;
   readonly position: number;
+  /** Id of the category this folder is a series of; `null` for a category. */
+  readonly parentId?: string | null;
 }

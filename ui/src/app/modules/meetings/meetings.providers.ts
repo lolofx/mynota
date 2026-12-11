@@ -111,6 +111,9 @@ import { TauriVocabularyAdapter } from './infrastructure/tauri/tauri-vocabulary.
 import { TauriAudioPurgeAdapter } from './infrastructure/tauri/tauri-audio-purge.adapter';
 import { TauriCombinedReportAdapter } from './infrastructure/tauri/tauri-combined-report.adapter';
 import { TauriExternalSummariesAdapter } from './infrastructure/tauri/tauri-external-summaries.adapter';
+import { TauriMeetingTagsAdapter } from './infrastructure/tauri/tauri-meeting-tags.adapter';
+import { MeetingTagsPort } from './core/ports/meeting-tags.port';
+import { MeetingTagsFacade } from './application/facades/meeting-tags.facade';
 import { TauriMeetingNotesAdapter } from './infrastructure/tauri/tauri-meeting-notes.adapter';
 import { TauriStorageLocationAdapter } from './infrastructure/tauri/tauri-storage-location.adapter';
 
@@ -140,6 +143,7 @@ export function provideMeetings(): EnvironmentProviders {
     { provide: StorageLocationPort, useClass: TauriStorageLocationAdapter },
     { provide: ExportFolderPort, useClass: TauriExportFolderAdapter },
     { provide: MeetingNotesPort, useClass: TauriMeetingNotesAdapter },
+    { provide: MeetingTagsPort, useClass: TauriMeetingTagsAdapter },
     { provide: ExternalSummariesPort, useClass: TauriExternalSummariesAdapter },
     { provide: CombinedReportPort, useClass: TauriCombinedReportAdapter },
     { provide: AudioPurgePort, useClass: TauriAudioPurgeAdapter },
@@ -206,6 +210,7 @@ export function provideMeetings(): EnvironmentProviders {
     SystemAudioGuardFacade,
     ExportFolderFacade,
     MeetingNotesFacade,
+    MeetingTagsFacade,
     ExternalSummariesFacade,
     SummaryResumeFacade,
     CombinedReportFacade,

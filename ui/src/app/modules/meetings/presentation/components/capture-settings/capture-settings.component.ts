@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal, in
 import { TranslocoPipe } from '@jsverse/transloco';
 import { I18n } from '../../../../../i18n/i18n.service';
 
+import type { Folder, FolderId } from '../../../core/models/folder.model';
+import { toFolderId } from '../../../core/models/folder.model';
+import { folderPath, orderFolderTree } from '../../../core/models/folder-tree.util';
 import type { AudioDevice } from '../../../core/models/audio-device.model';
 import type { AudioSource } from '../../../core/models/audio-source.model';
 import type { CaptureSource, SystemAudioStatus } from '../../../core/models/capture-source.model';
@@ -52,6 +55,9 @@ export class CaptureSettingsComponent {
   readonly audioLanguage = input<string>(AUTO_AUDIO_LANGUAGE);
   /** Remote speakers announced for the next recording; `null` = let detection guess. */
   readonly expectedSpeakers = input<number | null>(null);
+  /** Categories and series the next recording can be filed in (P4). */
+  readonly folders = input<readonly Folder[]>([]);
+  readonly folderId = input<FolderId | null>(null);
   readonly disabled = input(false);
 
   readonly deviceChanged = output<string>();
@@ -60,6 +66,11 @@ export class CaptureSettingsComponent {
   readonly permissionRequested = output<void>();
   readonly audioLanguageSelected = output<string>();
   readonly expectedSpeakersChanged = output<number | null>();
+  readonly folderSelected = output<FolderId | null>();
+
+  protected readonly folderOptions = computed(() =>
+    orderFolderTree(this.folders()).map(({ folder }) => ({ id: folder.id, label: folderPath(this.folders(), folder) })),
+  );
 
   protected readonly autoLanguage = AUTO_AUDIO_LANGUAGE;
   protected readonly audioLanguageCodes = AUDIO_LANGUAGE_CODES;
@@ -115,6 +126,11 @@ export class CaptureSettingsComponent {
 
   protected onLanguageChange(event: Event): void {
     this.audioLanguageSelected.emit((event.target as HTMLSelectElement).value);
+  }
+
+  protected onFolderChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.folderSelected.emit(value === '' ? null : toFolderId(value));
   }
 
   protected onSpeakersChange(event: Event): void {

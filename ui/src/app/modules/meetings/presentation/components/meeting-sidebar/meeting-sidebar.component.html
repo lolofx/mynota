@@ -65,6 +65,7 @@
     @for (view of folderViews(); track view.folder.id) {
       <app-folder-section
         [folder]="view.folder"
+        [depth]="view.depth"
         [meetings]="view.meetings"
         [expanded]="isFolderExpanded(view.folder.id)"
         [selectedId]="selectedId() ?? null"
@@ -77,6 +78,7 @@
         (toggled)="folderToggled.emit($event)"
         (renamed)="folderRenamed.emit($event)"
         (deleted)="folderDeleted.emit($event)"
+        (seriesCreated)="seriesCreated.emit($event)"
         (meetingSelected)="meetingSelected.emit($event)"
         (meetingDeleted)="meetingDeleted.emit($event)"
         (meetingDragStarted)="onRowDragStarted($event)"

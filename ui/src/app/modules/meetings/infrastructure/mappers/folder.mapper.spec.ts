@@ -25,4 +25,11 @@ describe('mapFolderDtoToDomain', () => {
     expect(folder.id).toBe(toFolderId('f-2'));
     expect(folder.name).toBe('Personal');
   });
+
+  it('maps parentId for a series and leaves it out for a category', () => {
+    const base = { id: 's-1', name: 'Point', createdAt: '2026-01-15T09:00:00Z', position: 1 };
+
+    expect(mapFolderDtoToDomain({ ...base, parentId: 'c-1' }).parentId).toBe(toFolderId('c-1'));
+    expect('parentId' in mapFolderDtoToDomain({ ...base, parentId: null })).toBe(false);
+  });
 });

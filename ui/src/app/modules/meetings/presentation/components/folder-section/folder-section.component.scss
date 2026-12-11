@@ -26,6 +26,11 @@
   background: color-mix(in srgb, var(--color-accent) 14%, transparent);
 }
 
+:host(.series) {
+  margin-left: var(--space-4);
+  border-top-style: dotted;
+}
+
 .drop-hint {
   color: var(--color-accent-text);
   font-size: 0.75rem;
@@ -76,6 +81,7 @@
 }
 
 .rename,
+.add-series,
 .delete {
   border: none;
   background: transparent;
@@ -86,6 +92,7 @@
   padding: 0.1rem 0.3rem;
 }
 
+.add-series:hover,
 .rename:hover {
   color: var(--color-accent-text);
 }

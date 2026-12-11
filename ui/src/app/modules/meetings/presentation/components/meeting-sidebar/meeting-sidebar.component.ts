@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import type { Folder, FolderId } from '../../../core/models/folder.model';
+import { orderFolderTree } from '../../../core/models/folder-tree.util';
 import type { Meeting, MeetingId } from '../../../core/models/meeting.model';
 import { FolderSectionComponent } from '../folder-section/folder-section.component';
 import { MeetingListItemComponent } from '../meeting-list-item/meeting-list-item.component';
@@ -15,6 +16,7 @@ export type { MeetingContainer } from '../../utils/reorder-target.util';
 /** One folder paired with the (already search-filtered) meetings it contains. */
 interface FolderView {
   readonly folder: Folder;
+  readonly depth: 0 | 1;
   readonly meetings: readonly Meeting[];
 }
 
@@ -66,6 +68,7 @@ export class MeetingSidebarComponent {
   readonly folderCreated = output<string>();
   readonly folderRenamed = output<{ id: FolderId; name: string }>();
   readonly folderDeleted = output<FolderId>();
+  readonly seriesCreated = output<{ parentId: FolderId; name: string }>();
   readonly folderToggled = output<FolderId>();
   /** Emitted once a drag-and-drop gesture resolves to a legal drop target. */
   readonly meetingMoveRequested = output<MeetingDragMoveRequest>();
@@ -125,13 +128,20 @@ export class MeetingSidebarComponent {
       (this.query().trim().length > 0 && this.archivedMeetings().length > 0),
   );
 
-  protected readonly sortedFolders = computed(() => [...this.folders()].sort((a, b) => a.position - b.position));
+  /** Categories, each followed by its series (the export folder tree). */
+  private readonly folderNodes = computed(() => orderFolderTree(this.folders()));
+
+  protected readonly sortedFolders = computed(() => this.folderNodes().map((node) => node.folder));
 
   /** One view per folder, in `position` order; while a search is active, folders with zero hits are dropped entirely. */
   protected readonly folderViews = computed<readonly FolderView[]>(() => {
     const hasQuery = this.query().trim().length > 0;
     return this.sortedFolders()
-      .map((folder) => ({ folder, meetings: this.meetingsInFolder(folder.id) }))
+      .map((folder) => ({
+        folder,
+        depth: this.folderNodes().find((node) => node.folder.id === folder.id)?.depth ?? 0,
+        meetings: this.meetingsInFolder(folder.id),
+      }))
       .filter((view) => !hasQuery || view.meetings.length > 0);
   });
 

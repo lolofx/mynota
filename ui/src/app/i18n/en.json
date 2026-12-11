@@ -294,10 +294,17 @@
     "importingAria": "Importing",
     "delete": "Delete meeting"
   },
+  "tags": {
+    "label": "Tags",
+    "add": "Add a tag",
+    "remove": "Remove tag {{tag}}"
+  },
   "folders": {
     "noFolder": "No folder",
     "rename": "Rename folder",
     "delete": "Delete folder",
+    "addSeries": "Add a series",
+    "seriesName": "Series name",
     "moveHere": "Move here",
     "meetingsOf": "{{name}} meetings",
     "empty": "Empty — move a meeting here"
@@ -373,6 +380,7 @@
     "segmentMany": "{{count}} segments"
   },
   "capture": {
+    "folder": "Category / series",
     "microphoneOnly": "Microphone only",
     "systemOnly": "System audio only",
     "both": "Both",

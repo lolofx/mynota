@@ -38,10 +38,27 @@
         <button type="button" class="confirm-no" (click)="cancelDelete($event)">{{ 'common.no' | transloco }}</button>
       </span>
     } @else if (mode() === 'idle') {
+      @if (depth() === 0) {
+        <button type="button" class="add-series" [attr.aria-label]="'folders.addSeries' | transloco" (click)="startAddSeries($event)">+</button>
+      }
       <button type="button" class="rename" [attr.aria-label]="'folders.rename' | transloco" (click)="startRename($event)">&#9998;</button>
       <button type="button" class="delete" [attr.aria-label]="'folders.delete' | transloco" (click)="startDelete($event)">&times;</button>
     }
   </div>
+
+  @if (mode() === 'adding-series') {
+    <input
+      class="rename-input"
+      type="text"
+      [attr.aria-label]="'folders.seriesName' | transloco"
+      [placeholder]="'folders.seriesName' | transloco"
+      [value]="seriesDraft()"
+      (input)="onSeriesInput($event)"
+      (keydown.enter)="commitSeries($event)"
+      (keydown.escape)="cancelRename($event)"
+      (click)="$event.stopPropagation()"
+    />
+  }
 
   @if (expanded()) {
     <div [id]="bodyId()" class="list" role="listbox" [attr.aria-label]="'folders.meetingsOf' | transloco: { name: folder().name }">

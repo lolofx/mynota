@@ -1,9 +1,12 @@
 import type { CombinedResultDto } from '../dto/summary.dto';
 import type { ExternalSummaryDto } from '../dto/external-summary.dto';
+import type { MeetingDto } from '../dto/meeting.dto';
 import type { NoArgs } from './commands';
 
 /** Signatures of the meeting-hub commands (ADR 0022), split out of `commands.ts` to keep it under the `max-lines` cap. */
 export interface HubCommandSignatures {
+  /** Replaces the free tags of a meeting (P4); the backend normalizes them. */
+  readonly set_meeting_tags: { args: { readonly meetingId: string; readonly tags: readonly string[] }; result: MeetingDto };
   /** Whether the meeting's exported file is linked, missing or never exported (ADR 0022). */
   readonly get_export_link: {
     args: { readonly meetingId: string };

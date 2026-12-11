@@ -52,6 +52,20 @@
         }
       </select>
 
+      <label class="device-label" for="capture-folder">{{ 'capture.folder' | transloco }}</label>
+      <select
+        id="capture-folder"
+        class="device-select"
+        [attr.aria-label]="'capture.folder' | transloco"
+        [disabled]="disabled()"
+        (change)="onFolderChange($event)"
+      >
+        <option value="" [selected]="folderId() === null">{{ 'folders.noFolder' | transloco }}</option>
+        @for (option of folderOptions(); track option.id) {
+          <option [value]="option.id" [selected]="folderId() === option.id">{{ option.label }}</option>
+        }
+      </select>
+
       <label class="device-label" for="capture-speakers">{{ 'capture.speakers' | transloco }}</label>
       <input
         id="capture-speakers"

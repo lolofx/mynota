@@ -21,7 +21,7 @@ export function createExportSyncControls(facade: MeetingsFacade): void {
   const notes = inject(MeetingNotesFacade, { optional: true });
   const pasted = inject(ExternalSummariesFacade, { optional: true });
   const destroyRef = inject(DestroyRef);
-  const selection = facade as Partial<Pick<MeetingsFacade, 'selectedMeeting' | 'reloadFromExport'>>;
+  const selection = facade as Partial<Pick<MeetingsFacade, 'selectedMeeting' | 'reloadFromExport' | 'refreshTree'>>;
   const selectedId = computed(() => selection.selectedMeeting?.()?.id ?? null);
 
   const sync = async (id: string | null): Promise<void> => {
@@ -41,7 +41,10 @@ export function createExportSyncControls(facade: MeetingsFacade): void {
     untracked(() => void sync(id));
   });
 
-  const onReturn = (): void => void sync(untracked(selectedId));
+  const onReturn = (): void => {
+    void selection.refreshTree?.();
+    void sync(untracked(selectedId));
+  };
   const subscriptions = [
     fromEvent(window, 'focus').subscribe(onReturn),
     fromEvent(document, 'visibilitychange').subscribe(() => {

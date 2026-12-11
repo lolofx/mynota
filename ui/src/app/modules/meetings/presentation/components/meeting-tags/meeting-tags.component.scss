@@ -1,0 +1,44 @@
+:host {
+  display: block;
+  padding: var(--space-1) var(--space-3);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.chip-remove {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  color: inherit;
+}
+
+.tag-input {
+  min-width: 8rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+.tags-error {
+  color: var(--color-danger, #b00020);
+  font-size: 0.8rem;
+}

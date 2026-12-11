@@ -9,12 +9,15 @@
       [selectedAudioSource]="selectedAudioSource()"
       [audioLanguage]="audioLanguage()"
       [expectedSpeakers]="expectedSpeakers()"
+      [folders]="folders()"
+      [folderId]="folderId()"
       [disabled]="disabled() || startingRecording()"
       (deviceChanged)="deviceChanged.emit($event)"
       (sourceSelected)="sourceSelected.emit($event)"
       (audioSourceSelected)="audioSourceSelected.emit($event)"
       (audioLanguageSelected)="audioLanguageSelected.emit($event)"
       (expectedSpeakersChanged)="expectedSpeakersChanged.emit($event)"
+      (folderSelected)="folderSelected.emit($event)"
       (permissionRequested)="permissionRequested.emit()"
     />
     @if (startingRecording()) {

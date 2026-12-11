@@ -101,7 +101,7 @@ export const COMMAND_NAMES = [
   'start_initial_export',
   'initial_export_progress',
   'get_meeting_notes',
-  'set_meeting_notes',
+  'set_meeting_notes', 'set_meeting_tags',
   'append_meeting_note',
   'list_external_summaries',
   'add_external_summary',
@@ -169,7 +169,7 @@ export interface CommandSignatures extends HubCommandSignatures {
       readonly source?: CaptureSource;
       readonly systemSource?: string;
       readonly language?: string;
-      readonly speakers?: number;
+      readonly speakers?: number; readonly folderId?: string;
     };
     result: MeetingDto;
   };
@@ -268,7 +268,7 @@ export interface CommandSignatures extends HubCommandSignatures {
     result: MeetingDto;
   };
   readonly list_folders: { args: NoArgs; result: readonly FolderDto[] };
-  readonly create_folder: { args: { readonly name: string }; result: FolderDto };
+  readonly create_folder: { args: { readonly name: string; readonly parentId?: string }; result: FolderDto };
   readonly rename_folder: {
     args: { readonly folderId: string; readonly name: string };
     result: FolderDto;
