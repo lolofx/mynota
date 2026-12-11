@@ -142,8 +142,14 @@ pub trait FolderStore {
     /// Lists all folders, sorted by `(position, created_at)`.
     fn list(&self) -> Result<Vec<Folder>, AppError>;
 
-    /// Creates and persists a new folder with the given name.
-    fn create(&self, name: &str) -> Result<Folder, AppError>;
+    /// Creates and persists a new folder (a category) with the given name.
+    fn create(&self, name: &str) -> Result<Folder, AppError> {
+        self.create_in(name, None)
+    }
+
+    /// Creates and persists a new folder, a series of `parent` or a category
+    /// when `parent` is `None`.
+    fn create_in(&self, name: &str, parent: Option<FolderId>) -> Result<Folder, AppError>;
 
     /// Persists a (possibly updated) folder, overwriting any prior state.
     fn save(&self, folder: &Folder) -> Result<(), AppError>;

@@ -16,10 +16,13 @@ use std::collections::BTreeMap;
 pub type ExportBase = BTreeMap<String, String>;
 
 /// Front matter keys the app writes and may rewrite.
-pub const OWNED_KEYS: [&str; 9] = [
+pub const OWNED_KEYS: [&str; 12] = [
     "title",
     "date",
     "duration",
+    "category",
+    "series",
+    "tags",
     "language",
     "speakers",
     "sources",
@@ -30,13 +33,18 @@ pub const OWNED_KEYS: [&str; 9] = [
 
 /// Owned keys the app computes itself (P3): an edit in the file is ignored and
 /// the computed value written back. The other owned keys are read from the
-/// file when it changes (`title`, `date`, `language`, `status`).
-pub const CALCULATED_KEYS: [&str; 3] = ["duration", "speakers", "sources"];
+/// file when it changes (`title`, `date`, `language`, `status`, `tags`).
+pub const CALCULATED_KEYS: [&str; 5] = ["duration", "category", "series", "speakers", "sources"];
 
 /// Whether `zone` is the zone of a [`CALCULATED_KEYS`] key.
 pub fn is_calculated(zone: &str) -> bool {
     zone.strip_prefix("key:")
         .is_some_and(|key| CALCULATED_KEYS.contains(&key))
+}
+
+/// Whether `zone` is the zone of `category` or `series`.
+pub fn is_location(zone: &str) -> bool {
+    matches!(zone, "key:category" | "key:series")
 }
 
 /// Zone name of a marked block.

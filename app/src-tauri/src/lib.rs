@@ -6,6 +6,7 @@
 
 pub mod audio_purge;
 pub mod auto_export;
+pub mod classement;
 pub mod combined_report;
 pub mod commands;
 pub mod diarize_judge;
@@ -33,6 +34,7 @@ pub mod state;
 pub mod storage_prefs;
 pub mod storage_scope;
 pub mod store;
+pub mod tree_sync;
 pub mod summary_models;
 pub mod summary_prefs;
 pub mod template_prefs;
