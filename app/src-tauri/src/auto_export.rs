@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,6 +25,10 @@ use crate::error::AppError;
 use crate::export_link::{self, LinkState};
 use crate::paths;
 use crate::store::MeetingStore;
+
+/// One export at a time: a delayed notes export and a summary export for the
+/// same meeting must not interleave their read-merge-write.
+static EXPORT_LOCK: Mutex<()> = Mutex::new(());
 
 const PREFERENCES_FILE: &str = "preferences.json";
 const EXPORT_KEY: &str = "export";
@@ -140,26 +145,73 @@ fn slug(title: &str) -> String {
 /// Writes `id` into `folder` as one Markdown file and returns its path.
 ///
 /// The meeting's stored link wins over the default name, so a renamed meeting
-/// keeps one file; the link is stored on first export and whenever the file
-/// ends up elsewhere. Text the user added outside the `mynota` markers is
-/// kept (see [`crate::export_link`]).
+/// keeps one file; the link (and the fingerprints of what was written, see
+/// [`crate::export_zones`]) is stored on first export and whenever they
+/// change. A file that moved is followed. Text the user added outside the
+/// `mynota` markers, and zones edited elsewhere, are kept (see
+/// [`crate::export_link`]); an existing file is never replaced whole.
 pub fn export_to_folder(
     store: &dyn MeetingStore,
     id: MeetingId,
     folder: &Path,
 ) -> Result<PathBuf, AppError> {
+    let _guard = EXPORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (meeting, markdown) = render_contract(store, id)?;
-    let relative = export_link::write_export(
+    let outcome = export_link::write_export(
         folder,
         meeting.export_path.as_deref(),
         &meeting.id.to_string(),
         &file_name(&meeting),
         &markdown,
+        &meeting.export_base,
     )?;
-    if meeting.export_path.as_deref() != Some(relative.as_str()) {
-        store.save(&store.get(id)?.with_export_path(Some(relative.clone())))?;
+    let moved = meeting.export_path.as_deref() != Some(outcome.relative.as_str());
+    if moved || meeting.export_base != outcome.base {
+        store.save(
+            &store
+                .get(id)?
+                .with_export_path(Some(outcome.relative.clone()))
+                .with_export_base(outcome.base),
+        )?;
     }
-    Ok(folder.join(relative))
+    Ok(folder.join(outcome.relative))
+}
+
+/// What is wrong with the linked file, as the UI shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExportHealth {
+    /// The file lost the markers: the app refuses to write into it.
+    pub unmarked: bool,
+    /// Zones edited elsewhere (`block:summary`, `key:status`...) that the
+    /// app leaves alone.
+    pub modified: Vec<String>,
+}
+
+/// Compares the linked file with what the app would write now, without
+/// writing anything.
+pub fn export_health(
+    store: &dyn MeetingStore,
+    id: MeetingId,
+    folder: &Path,
+) -> Result<ExportHealth, AppError> {
+    let (meeting, markdown) = render_contract(store, id)?;
+    let Some(rel) = meeting.export_path.as_deref() else {
+        return Ok(ExportHealth::default());
+    };
+    let Ok(text) = fs::read_to_string(export_link::resolve(folder, rel)?) else {
+        return Ok(ExportHealth::default());
+    };
+    if !export_link::has_markers(&text) {
+        return Ok(ExportHealth {
+            unmarked: true,
+            modified: Vec::new(),
+        });
+    }
+    let merged = export_link::merge(&text, &markdown, &meeting.export_base)?;
+    Ok(ExportHealth {
+        unmarked: false,
+        modified: merged.modified,
+    })
 }
 
 /// Where a meeting's export stands, and the file's path when it is linked.
@@ -186,12 +238,21 @@ pub fn relink(
 ) -> Result<(), AppError> {
     let meeting = store.get(id)?;
     let relative = export_link::adopt(folder, file, &meeting.id.to_string())?;
-    store.save(&meeting.with_export_path(Some(relative)))
+    store.save(
+        &meeting
+            .with_export_path(Some(relative))
+            .with_export_base(Default::default()),
+    )
 }
 
 /// Forgets the stored link; the file is left alone.
 pub fn unlink(store: &dyn MeetingStore, id: MeetingId) -> Result<(), AppError> {
-    store.save(&store.get(id)?.with_export_path(None))
+    store.save(
+        &store
+            .get(id)?
+            .with_export_path(None)
+            .with_export_base(Default::default()),
+    )
 }
 
 /// Writes a fresh file for `id` and links it, dropping the old link first so
@@ -209,16 +270,20 @@ pub fn recreate(
 /// linked file is missing, or that was never linked, adopts the file whose
 /// front matter carries its id. Returns how many meetings were relinked.
 pub fn relink_by_scan(store: &dyn MeetingStore, folder: &Path) -> Result<usize, AppError> {
-    let mut found: HashMap<String, String> = HashMap::new();
+    let mut found: HashMap<String, Vec<String>> = HashMap::new();
     for (id, relative) in export_link::scan(folder) {
-        found.entry(id).or_insert(relative);
+        found.entry(id).or_default().push(relative);
     }
     if found.is_empty() {
         return Ok(0);
     }
     let mut relinked = 0;
     for meeting in store.list()? {
-        let Some(relative) = found.get(&meeting.id.to_string()) else {
+        let Some(candidates) = found.get(&meeting.id.to_string()) else {
+            continue;
+        };
+        // A copy that lost its markers is not adopted: it would refuse every write.
+        let Some(relative) = export_link::pick_marked(folder, candidates) else {
             continue;
         };
         let current = export_link::state(folder, meeting.export_path.as_deref());
@@ -226,7 +291,8 @@ pub fn relink_by_scan(store: &dyn MeetingStore, folder: &Path) -> Result<usize, 
         {
             continue;
         }
-        store.save(&meeting.with_export_path(Some(relative.clone())))?;
+        // The same file, only elsewhere: its fingerprints still hold.
+        store.save(&meeting.with_export_path(Some(relative)))?;
         relinked += 1;
     }
     Ok(relinked)
@@ -451,5 +517,66 @@ mod tests {
         let store = FsMeetingStore::new(dir.path());
         let meeting = saved_meeting(&store, "Ancienne réunion");
         assert_eq!(store.get(meeting.id).expect("get").export_path, None);
+    }
+
+    #[test]
+    fn a_summary_edited_in_the_kb_is_kept_and_reported_while_the_title_follows() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FsMeetingStore::new(dir.path());
+        let meeting = saved_meeting(&store, "Point projet");
+        let out = dir.path().join("vault");
+        let file = export_to_folder(&store, meeting.id, &out).expect("first");
+        assert!(!store.get(meeting.id).expect("get").export_base.is_empty());
+        let edited = fs::read_to_string(&file).expect("read").replace(
+            "<!-- mynota:begin summary -->\n",
+            "<!-- mynota:begin summary -->\nRésumé de la KB\n",
+        );
+        fs::write(&file, edited).expect("kb edit");
+
+        store
+            .save(&store.get(meeting.id).expect("get").with_title("Revue Q3"))
+            .expect("rename");
+        export_to_folder(&store, meeting.id, &out).expect("second");
+
+        let text = fs::read_to_string(&file).expect("read");
+        assert!(text.contains("title: Revue Q3\n"), "{text}");
+        assert!(text.contains("Résumé de la KB"), "{text}");
+        let health = export_health(&store, meeting.id, &out).expect("health");
+        assert_eq!(health.modified, vec!["block:summary"]);
+        assert!(!health.unmarked);
+    }
+
+    #[test]
+    fn a_linked_file_that_lost_its_markers_is_reported_and_left_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FsMeetingStore::new(dir.path());
+        let meeting = saved_meeting(&store, "Point projet");
+        let out = dir.path().join("vault");
+        let file = export_to_folder(&store, meeting.id, &out).expect("first");
+        fs::write(&file, "---\ntitle: x\n---\nrestructured\n").expect("kb rewrite");
+
+        assert!(export_to_folder(&store, meeting.id, &out).is_err());
+
+        assert_eq!(
+            fs::read_to_string(&file).expect("read"),
+            "---\ntitle: x\n---\nrestructured\n"
+        );
+        assert!(
+            export_health(&store, meeting.id, &out)
+                .expect("health")
+                .unmarked
+        );
+    }
+
+    #[test]
+    fn unlinking_forgets_the_fingerprints_too() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FsMeetingStore::new(dir.path());
+        let meeting = saved_meeting(&store, "Point projet");
+        export_to_folder(&store, meeting.id, &dir.path().join("vault")).expect("export");
+
+        unlink(&store, meeting.id).expect("unlink");
+
+        assert!(store.get(meeting.id).expect("get").export_base.is_empty());
     }
 }

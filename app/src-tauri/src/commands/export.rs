@@ -119,6 +119,11 @@ pub struct ExportLinkDto {
     pub state: &'static str,
     /// Absolute path of the linked file, only when `state` is `"linked"`.
     pub path: Option<String>,
+    /// The linked file lost its markers: the app refuses to write into it.
+    pub unmarked: bool,
+    /// Zones of the linked file edited elsewhere (`block:summary`,
+    /// `key:status`...) that the app leaves alone.
+    pub modified: Vec<String>,
 }
 
 /// The configured export folder, or a readable error when exporting is off.
@@ -159,10 +164,16 @@ pub async fn get_export_link(
         return Ok(ExportLinkDto {
             state: "noFolder",
             path: None,
+            unmarked: false,
+            modified: Vec::new(),
         });
     }
     on_export_worker(&app, "get_export_link", move |store, folder| {
         let (state, path) = auto_export::export_state(store, id, folder)?;
+        let health = match state {
+            LinkState::Linked => auto_export::export_health(store, id, folder)?,
+            _ => auto_export::ExportHealth::default(),
+        };
         Ok(ExportLinkDto {
             state: match state {
                 LinkState::Linked => "linked",
@@ -170,6 +181,8 @@ pub async fn get_export_link(
                 LinkState::NotExported => "notExported",
             },
             path: path.map(|p| p.display().to_string()),
+            unmarked: health.unmarked,
+            modified: health.modified,
         })
     })
     .await

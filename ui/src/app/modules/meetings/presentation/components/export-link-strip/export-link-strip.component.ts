@@ -32,4 +32,14 @@ export class ExportLinkStripComponent {
     const state = this.link()?.state;
     return state !== undefined && state !== 'noFolder';
   });
+
+  protected readonly unmarked = computed(() => this.link()?.state === 'linked' && this.link()?.unmarked === true);
+
+  /** Zones edited in the knowledge base, shown only for a linked file. */
+  protected readonly modifiedZones = computed(() => (this.link()?.state === 'linked' ? (this.link()?.modified ?? []) : []));
+
+  /** Translation key of a zone name such as `block:summary`. */
+  protected zoneKey(zone: string): string {
+    return `exportLink.zone.${zone.replace(':', '.')}`;
+  }
 }

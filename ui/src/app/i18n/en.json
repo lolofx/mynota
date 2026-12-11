@@ -519,7 +519,25 @@
     "recreate": "Recreate the export",
     "exportNow": "Export now",
     "unlink": "Unlink",
-    "rescan": "Look for it again"
+    "rescan": "Look for it again",
+    "modified": "Edited outside Mynota and kept as is (never overwritten):",
+    "unmarked": "The exported file has lost its Mynota markers: it is left untouched. Relink to another file or recreate the export (a new file is created next to it).",
+    "zone": {
+      "block": {
+        "transcript": "Transcript",
+        "summary": "Summary",
+        "notes": "My notes"
+      },
+      "key": {
+        "title": "title",
+        "date": "date",
+        "duration": "duration",
+        "language": "language",
+        "speakers": "speakers",
+        "status": "status",
+        "mynota_id": "mynota_id"
+      }
+    }
   },
   "notes": {
     "title": "My notes",
