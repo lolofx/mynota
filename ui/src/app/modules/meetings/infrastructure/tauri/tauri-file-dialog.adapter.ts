@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { homeDir, join } from '@tauri-apps/api/path';
 import { open, save } from '@tauri-apps/plugin-dialog';
 
 import type { FileDialogFilter } from '../../core/ports/file-dialog.port';
@@ -29,8 +30,9 @@ export class TauriFileDialogAdapter extends FileDialogPort {
     return Array.isArray(result) ? (result[0] ?? null) : result;
   }
 
-  override async selectDirectory(): Promise<string | null> {
-    const result = await open({ multiple: false, directory: true });
+  override async selectDirectory(options?: { readonly startInMynotaFolder?: boolean }): Promise<string | null> {
+    const startIn = options?.startInMynotaFolder === true ? { defaultPath: await join(await homeDir(), 'mynota') } : {};
+    const result = await open({ multiple: false, directory: true, ...startIn });
     return Array.isArray(result) ? (result[0] ?? null) : result;
   }
 }
