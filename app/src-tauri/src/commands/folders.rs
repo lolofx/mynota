@@ -81,11 +81,14 @@ pub async fn list_folders(app: AppHandle) -> Result<Vec<FolderDto>, AppError> {
         let state = app.state::<AppState>();
         let root = crate::auto_export::configured_folder();
         // The sidebar must still load when the tree cannot be read.
-        if let Err(err) = tree_sync::sync(
-            state.folders.as_ref(),
-            state.store.as_ref(),
-            root.as_deref(),
-        ) {
+        let synced = crate::auto_export::with_export_lock(|| {
+            tree_sync::sync(
+                state.folders.as_ref(),
+                state.store.as_ref(),
+                root.as_deref(),
+            )
+        });
+        if let Err(err) = synced {
             eprintln!("myna-app: reading the export folder tree failed: {err}");
         }
         Ok(state
@@ -127,13 +130,15 @@ pub async fn rename_folder(
     blocking("rename_folder", move || {
         let state = app.state::<AppState>();
         let root = crate::auto_export::configured_folder();
-        tree_sync::rename_folder(
-            state.folders.as_ref(),
-            state.store.as_ref(),
-            root.as_deref(),
-            id,
-            &name,
-        )
+        crate::auto_export::with_export_lock(|| {
+            tree_sync::rename_folder(
+                state.folders.as_ref(),
+                state.store.as_ref(),
+                root.as_deref(),
+                id,
+                &name,
+            )
+        })
         .map(FolderDto::from)
     })
     .await
@@ -166,13 +171,15 @@ pub(crate) fn file_meeting(
     folder_id: Option<FolderId>,
 ) -> Result<Meeting, AppError> {
     let root = crate::auto_export::configured_folder();
-    let updated = tree_sync::set_meeting_folder(
-        state.folders.as_ref(),
-        state.store.as_ref(),
-        root.as_deref(),
-        id,
-        folder_id,
-    )?;
+    let updated = crate::auto_export::with_export_lock(|| {
+        tree_sync::set_meeting_folder(
+            state.folders.as_ref(),
+            state.store.as_ref(),
+            root.as_deref(),
+            id,
+            folder_id,
+        )
+    })?;
     crate::auto_export::after_save(state.store.as_ref(), id);
     Ok(state.store.get(id).unwrap_or(updated))
 }
