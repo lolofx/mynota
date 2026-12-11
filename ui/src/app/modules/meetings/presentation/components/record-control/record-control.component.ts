@@ -3,6 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { I18n } from '../../../../../i18n/i18n.service';
 
 import type { AudioDevice, AudioLevel } from '../../../core/models/audio-device.model';
+import type { Folder, FolderId } from '../../../core/models/folder.model';
 import type { AudioSource } from '../../../core/models/audio-source.model';
 import type { CaptureSource, SystemAudioStatus } from '../../../core/models/capture-source.model';
 import type { RecordingHealthEvent, StopPhase } from '../../../core/models/recording-lifecycle.model';
@@ -51,6 +52,8 @@ export class RecordControlComponent {
   readonly selectedAudioSource = input<string>('');
   readonly audioLanguage = input<string>('auto');
   readonly expectedSpeakers = input<number | null>(null);
+  readonly folders = input<readonly Folder[]>([]);
+  readonly folderId = input<FolderId | null>(null);
   readonly effectiveSystemSource = input<AudioSource | null>(null);
   readonly level = input<AudioLevel | undefined>(undefined);
   readonly elapsedLabel = input('00:00');
@@ -68,6 +71,7 @@ export class RecordControlComponent {
   readonly permissionRequested = output<void>();
   readonly audioLanguageSelected = output<string>();
   readonly expectedSpeakersChanged = output<number | null>();
+  readonly folderSelected = output<FolderId | null>();
   readonly recordClicked = output<void>();
   readonly stopClicked = output<void>();
   readonly cancelClicked = output<void>();

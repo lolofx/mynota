@@ -9,5 +9,6 @@ export function mapFolderDtoToDomain(dto: FolderDto): Folder {
     name: dto.name,
     createdAt: new Date(dto.createdAt),
     position: dto.position,
+    ...(dto.parentId ? { parentId: toFolderId(dto.parentId) } : {}),
   };
 }

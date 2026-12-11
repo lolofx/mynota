@@ -17,7 +17,7 @@ export class InMemoryFolderRepositoryFake extends FolderRepositoryPort {
     return this.folders;
   }
 
-  override async create(name: string): Promise<Folder> {
+  override async create(name: string, parentId?: FolderId): Promise<Folder> {
     if (this.createError) {
       const error = this.createError;
       this.createError = null;
@@ -28,6 +28,7 @@ export class InMemoryFolderRepositoryFake extends FolderRepositoryPort {
       name,
       createdAt: new Date(),
       position: this.nextPosition++,
+      ...(parentId ? { parentId } : {}),
     };
     this.folders = [...this.folders, created];
     return created;

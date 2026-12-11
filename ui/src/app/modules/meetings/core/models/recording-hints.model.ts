@@ -1,3 +1,5 @@
+import type { FolderId } from './folder.model';
+
 /**
  * What the user says about a meeting before recording it. The speech model
  * cannot be pinned to a language, so the language is a hint kept with the
@@ -20,6 +22,8 @@ export interface RecordingHints {
   readonly language: string;
   /** Remote speakers announced, or `null` to let speaker detection guess. */
   readonly speakers: number | null;
+  /** Category or series the meeting will be filed in (P4); absent or `null`: unclassified. */
+  readonly folderId?: FolderId | null;
 }
 
 export const isAudioLanguage = (value: string | null): value is string =>
