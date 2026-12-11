@@ -37,7 +37,11 @@ export abstract class RecorderPort {
     source?: CaptureSource,
     systemSource?: string,
     hints?: RecordingHints,
+    /** Record into this existing meeting (no audio yet) instead of creating one (P5). */
+    meetingId?: MeetingId,
   ): Promise<Meeting>;
+  /** Creates a meeting without audio; its exported file exists at once (P5). */
+  abstract createMeeting(title: string, hints?: RecordingHints, tags?: readonly string[]): Promise<Meeting>;
   /**
    * Requests the stop. The Tauri backend resolves with the finalized meeting
    * (duration + transcript + track flags) — the facade mirrors it into the

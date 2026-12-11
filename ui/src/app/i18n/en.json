@@ -212,7 +212,8 @@
     "hint": "Everything stays on this device.",
     "preparing": "Preparing…",
     "start": "Start a meeting",
-    "import": "Import a recording"
+    "import": "Import a recording",
+    "newMeeting": "New meeting"
   },
   "templates": {
     "key-points": {
@@ -496,6 +497,8 @@
     "exporting": "Exporting…",
     "export": "Export",
     "droppedAudio": "Some audio wasn't transcribed. The recording is intact — re-transcribe from audio to recover the full transcript.",
+    "recordAudio": "Record the audio",
+    "recordAudioTitle": "Record the audio of this meeting: it keeps its notes and its file",
     "retranscribe": "Re-transcribe from audio",
     "retranscribeTitle": "Re-transcribe from the existing audio",
     "replaceAudioTitle": "Replace the audio file and re-transcribe",

@@ -200,8 +200,8 @@ export class MeetingsFacade {
   // (max-lines cap); these are one-line delegations, behavior-identical to the
   // inline versions they replaced — the support `setSpeakerHistory([])` calls
   // are redundant with `setSelectedMeeting`'s own history clear, not new.
-  async startRecording(title: string, deviceName?: string): Promise<void> {
-    await runStartRecording(this.store, this.startRecordingUseCase, title, deviceName);
+  async startRecording(title: string, deviceName?: string, meetingId?: MeetingId): Promise<void> {
+    await runStartRecording(this.store, this.startRecordingUseCase, title, deviceName, meetingId);
   }
 
   async stopRecording(): Promise<void> {
@@ -209,7 +209,7 @@ export class MeetingsFacade {
   }
 
   async cancelRecording(): Promise<void> {
-    await runCancelRecording(this.store, this.cancelRecordingUseCase);
+    await runCancelRecording(this.store, this.cancelRecordingUseCase, (id) => this.openMeetingUseCase.open(id));
   }
 
   /**

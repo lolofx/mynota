@@ -101,7 +101,7 @@ export const COMMAND_NAMES = [
   'start_initial_export',
   'initial_export_progress',
   'get_meeting_notes',
-  'set_meeting_notes', 'set_meeting_tags',
+  'set_meeting_notes', 'set_meeting_tags', 'create_meeting',
   'append_meeting_note',
   'list_external_summaries',
   'add_external_summary',
@@ -169,7 +169,7 @@ export interface CommandSignatures extends HubCommandSignatures {
       readonly source?: CaptureSource;
       readonly systemSource?: string;
       readonly language?: string;
-      readonly speakers?: number; readonly folderId?: string;
+      readonly speakers?: number; readonly folderId?: string; readonly meetingId?: string; // meetingId: P5
     };
     result: MeetingDto;
   };

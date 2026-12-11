@@ -17,6 +17,14 @@
     </button>
     <button
       type="button"
+      class="new-meeting"
+      [disabled]="actionsDisabled()"
+      (click)="newMeetingRequested.emit()"
+    >
+      {{ 'welcome.newMeeting' | transloco }}
+    </button>
+    <button
+      type="button"
       class="import-recording"
       [disabled]="actionsDisabled()"
       (click)="importRequested.emit()"
