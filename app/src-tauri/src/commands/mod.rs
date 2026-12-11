@@ -12,6 +12,7 @@ pub mod import;
 pub mod languages;
 pub mod meetings;
 pub mod models;
+pub mod new_meeting;
 pub mod notes;
 pub mod placement;
 pub mod recording;
