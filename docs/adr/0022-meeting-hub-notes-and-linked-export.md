@@ -71,6 +71,6 @@ Archiving already exists in the backend. Archived meetings leave the main list, 
 
 ## Open Risks
 
-- A file edited inside a marked block is overwritten on the next export. The markers say "generated" to make this visible.
+- ~~A file edited inside a marked block is overwritten on the next export.~~ Lifted (2026-12, bug 8): `meeting.json` keeps a fingerprint per zone (`export_base`: each block, each front matter key the app owns) of what the app wrote last. A zone that no longer matches is never rewritten and the app shows it as edited outside Mynota. A file without markers is never replaced whole (the export goes to a numbered name), front matter is merged by key groups, and the file is read again just before the rename. A file exported before fingerprints existed counts as edited for any zone that differs from the current render, until the two agree again.
 - Purging audio is irreversible; the confirmation and the bulk count are the only safeguard.
 - The scan by `mynota_id` reads front matter of every Markdown file in the export folder; a very large vault may need a cap or a dedicated sub-folder (to measure).
