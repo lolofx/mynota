@@ -237,6 +237,10 @@
     "decisions": {
       "label": "Décisions",
       "description": "Extrait les décisions prises pendant la réunion, avec la justification de chacune."
+    },
+    "divergences": {
+      "label": "Divergences",
+      "description": "Compare les sources du transcript et liste les écarts qui comptent (noms, chiffres, décisions, actions), avec les deux versions et une recommandation. Demande au moins deux sources."
     }
   },
   "onboarding": {

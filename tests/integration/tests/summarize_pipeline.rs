@@ -23,8 +23,8 @@ use myna_integration_tests::{models_present, qwen_gguf, templates_dir};
 use myna_llm::{list_templates, resolve, LlmError, RenderContext, Summarizer, SummaryOptions};
 
 /// Number of built-in JSON summary templates shipped in `templates/`
-/// (`action-items`, `decisions`, `key-points`, `meeting-notes`).
-const BUILT_IN_TEMPLATE_COUNT: usize = 4;
+/// (`action-items`, `decisions`, `divergences`, `key-points`, `meeting-notes`).
+const BUILT_IN_TEMPLATE_COUNT: usize = 5;
 /// Token budget used across the summarize tests, small enough to keep the
 /// `--ignored` suite fast while still exercising real generation.
 const MAX_TOKENS: u32 = 64;

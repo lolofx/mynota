@@ -7,9 +7,11 @@ import type { CombinedOutcome } from '../../../application/facades/combined-repo
 import { ExternalSummariesFacade } from '../../../application/facades/external-summaries.facade';
 import { MeetingNotesFacade } from '../../../application/facades/meeting-notes.facade';
 import { MeetingsFacade } from '../../../application/facades/meetings.facade';
+import { TranscriptImportFacade } from '../../../application/facades/transcript-import.facade';
 import type { AudioUsage } from '../../../core/ports/audio-purge.port';
 import type { ExternalSummary } from '../../../core/models/external-summary.model';
 import type { CombinedTemplateOption } from '../../components/combined-report/combined-report.component';
+import { countSources, offerableTemplates } from '../../utils/combined-sources.util';
 import { formatTemplateLabel } from '../../utils/format-display.util';
 import type { PastedSummaryDraft } from '../../components/pasted-summaries/pasted-summaries.component';
 
@@ -114,12 +116,14 @@ export interface CombinedReportControls {
 /** The tabs that can be ticked, the open meeting and the wiring of its actions; the facade is optional like the others. */
 export function createCombinedReportControls(facade: MeetingsFacade): CombinedReportControls {
   const combined = inject(CombinedReportFacade, { optional: true });
+  const imported = inject(TranscriptImportFacade, { optional: true });
   const selection = facade as Partial<Pick<MeetingsFacade, 'selectedMeeting' | 'selectedSummaryLanguage' | 'templates'>>;
   const meeting = (): { id: string; hasTranscript: boolean } | null => {
     const selected = selection.selectedMeeting?.();
     return selected ? { id: selected.id, hasTranscript: (selected.transcript?.segments.length ?? 0) > 0 } : null;
   };
   const language = (): string => selection.selectedSummaryLanguage?.() ?? 'en';
+  const sourceCount = computed(() => countSources(meeting()?.hasTranscript ?? false, imported?.transcripts().length ?? 0));
   const run = (action: (id: string) => void): void => {
     const current = meeting();
     if (current !== null) {
@@ -133,8 +137,8 @@ export function createCombinedReportControls(facade: MeetingsFacade): CombinedRe
   });
 
   return {
-    visible: computed(() => combined !== null && (meeting()?.hasTranscript ?? false)),
-    options: computed(() => (selection.templates?.() ?? []).map((template) => ({ name: template.name, label: formatTemplateLabel(template) }))),
+    visible: computed(() => combined !== null && sourceCount() > 0),
+    options: computed(() => offerableTemplates((selection.templates?.() ?? []).map((template) => ({ name: template.name, label: formatTemplateLabel(template) })), sourceCount())),
     selected: computed(() => combined?.selected() ?? []),
     working: computed(() => combined?.working() ?? false),
     error: computed(() => combined?.error() ?? null),

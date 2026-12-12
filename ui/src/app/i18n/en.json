@@ -237,6 +237,10 @@
     "decisions": {
       "label": "Decisions",
       "description": "Extract the decisions that were made in the meeting along with the reasoning behind each one."
+    },
+    "divergences": {
+      "label": "Divergences",
+      "description": "Compare the transcript sources and list the differences that matter (names, figures, decisions, actions), with both versions and a recommendation. Needs at least two sources."
     }
   },
   "onboarding": {

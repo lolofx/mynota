@@ -434,6 +434,19 @@ impl Summarizer {
         self.summarize_transcript_at_depth(template, ctx, opts, cancel, &mut on_token, 0)
     }
 
+    /// True when `template` rendered with `ctx` is answered in one pass,
+    /// without map-reduce. Lets a caller refuse a task that cutting the
+    /// transcript would make meaningless (comparing sources, P8).
+    pub fn fits_single_pass(
+        &self,
+        template: &Template,
+        ctx: &RenderContext,
+        opts: &SummaryOptions,
+    ) -> Result<bool, LlmError> {
+        let tokens = self.formatted_token_count(&template.render(ctx))?;
+        Ok(fits_in_context(tokens, opts.max_tokens, opts.n_ctx))
+    }
+
     /// Recursive worker behind [`Summarizer::summarize_transcript`]; see
     /// its docs for the overall algorithm. `depth` counts map-reduce
     /// rounds and is capped at [`MAX_REDUCE_DEPTH`].

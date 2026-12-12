@@ -500,8 +500,24 @@ fn summarize_and_persist(
     let meeting = state.store.get(id)?;
     let template = load_template(app, template_name)?;
     let resolved_instructions = resolve_instructions(&load_general_guidelines()?, instructions);
-    let render_ctx = build_render_context(&meeting, language_label, resolved_instructions)?;
-    let markdown = infer_markdown(app, state, &id, template_name, &template, &render_ctx)?;
+    let (render_ctx, sources) = build_multi_source_context(
+        state.store.as_ref(),
+        &meeting,
+        language_label,
+        resolved_instructions,
+    )?;
+    let names = [template_name.to_string()];
+    guard_divergences(&names, sources)?;
+    let single_pass = crate::summary_input::wants_divergences(&names);
+    let markdown = infer_markdown(
+        app,
+        state,
+        &id,
+        template_name,
+        &template,
+        &render_ctx,
+        single_pass,
+    )?;
 
     let created_at = OffsetDateTime::now_utc();
     let path = state
@@ -548,6 +564,7 @@ pub(crate) fn infer_markdown(
     template_name: &str,
     template: &Template,
     render_ctx: &RenderContext,
+    single_pass: bool,
 ) -> Result<String, AppError> {
     let server = paths::data_root()
         .ok()
@@ -567,6 +584,14 @@ pub(crate) fn infer_markdown(
                 // effect before the (possibly minutes-long) inference call
                 // starts, rather than only once generation begins.
                 return Err(myna_llm::LlmError::Cancelled.into());
+            }
+            if single_pass
+                && !summarizer.fits_single_pass(template, render_ctx, &SummaryOptions::default())?
+            {
+                return Err(myna_llm::LlmError::PromptTooLong(
+                    crate::summary_input::NEEDS_SINGLE_PASS.to_string(),
+                )
+                .into());
             }
             run_inference(
                 app,
@@ -797,6 +822,49 @@ pub fn build_render_context(
         language: language_label.to_string(),
         instructions,
     })
+}
+
+/// [`build_render_context`] for a summary run (P8): every transcript source
+/// of the meeting (the audio one and the imported ones), each under its
+/// header, then the user's notes in a section of their own. Also returns the
+/// number of transcript sources. Fails when there is no transcript at all.
+pub fn build_multi_source_context(
+    store: &dyn crate::store::MeetingStore,
+    meeting: &Meeting,
+    language_label: &str,
+    instructions: Option<SummaryInstructions>,
+) -> Result<(RenderContext, usize), AppError> {
+    let audio = meeting
+        .transcript
+        .as_ref()
+        .map(|t| t.attributed_text_with_names(&meeting.speaker_names));
+    let imports = store.read_imported_transcripts(meeting.id)?;
+    let notes = store.read_notes(meeting.id).unwrap_or_default();
+    let input = crate::summary_input::compose(audio.as_deref(), &imports, &notes);
+    if input.sources == 0 {
+        return Err(AppError::NotFound(format!(
+            "transcript for meeting {}",
+            meeting.id
+        )));
+    }
+    let ctx = RenderContext {
+        transcript: input.text,
+        duration: format_duration(meeting.duration_sec),
+        title: meeting.title.clone(),
+        language: language_label.to_string(),
+        instructions,
+    };
+    Ok((ctx, input.sources))
+}
+
+/// Refuses a comparison of sources when the meeting has fewer than two.
+pub(crate) fn guard_divergences(names: &[String], sources: usize) -> Result<(), AppError> {
+    if crate::summary_input::wants_divergences(names) && sources < 2 {
+        return Err(AppError::Store(
+            crate::summary_input::NEEDS_TWO_SOURCES.to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// Formats `duration_sec` as `M:SS`, or `H:MM:SS` once past an hour.
