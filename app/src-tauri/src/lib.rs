@@ -38,8 +38,8 @@ pub mod summary_input;
 pub mod summary_models;
 pub mod summary_prefs;
 pub mod template_prefs;
-pub mod transcription_prefs;
 pub mod transcript_import;
+pub mod transcription_prefs;
 pub mod tree_sync;
 pub mod update_prefs;
 
