@@ -39,5 +39,13 @@
     >
       {{ 'welcome.importTranscript' | transloco }}
     </button>
+    <button
+      type="button"
+      class="open-note"
+      [disabled]="actionsDisabled()"
+      (click)="openNoteRequested.emit()"
+    >
+      {{ 'welcome.openNote' | transloco }}
+    </button>
   </div>
 </div>

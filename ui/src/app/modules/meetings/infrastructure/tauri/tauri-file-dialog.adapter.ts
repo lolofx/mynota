@@ -20,8 +20,9 @@ export class TauriFileDialogAdapter extends FileDialogPort {
     });
   }
 
-  override async open(filters: readonly FileDialogFilter[]): Promise<string | null> {
+  override async open(filters: readonly FileDialogFilter[], startIn?: string): Promise<string | null> {
     const result = await open({
+      ...(startIn ? { defaultPath: startIn } : {}),
       multiple: false,
       directory: false,
       filters: filters.map((filter) => ({ name: filter.name, extensions: [...filter.extensions] })),

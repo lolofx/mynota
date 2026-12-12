@@ -27,6 +27,11 @@ export interface HubCommandSignatures {
     };
     result: MeetingDto;
   };
+  /** Adopts a Markdown note of the export folder as a meeting without audio (P9). */
+  readonly open_note: {
+    args: { readonly path: string };
+    result: MeetingDto;
+  };
   /** The transcripts imported into a meeting, in import order (P7). */
   readonly list_imported_transcripts: {
     args: { readonly meetingId: string };
