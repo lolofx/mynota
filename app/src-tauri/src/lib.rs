@@ -38,6 +38,7 @@ pub mod summary_models;
 pub mod summary_prefs;
 pub mod template_prefs;
 pub mod transcription_prefs;
+pub mod transcript_import;
 pub mod tree_sync;
 pub mod update_prefs;
 
@@ -146,6 +147,8 @@ pub fn run() {
             commands::recording::get_live_transcript,
             commands::recording::edit_live_transcript_segment,
             commands::import::import_audio,
+            commands::import_transcript::import_transcript,
+            commands::import_transcript::list_imported_transcripts,
             commands::import::retranscribe_meeting,
             commands::import::cancel_import,
             commands::import::diarize_meeting,

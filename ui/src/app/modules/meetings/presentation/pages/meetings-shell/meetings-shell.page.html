@@ -152,6 +152,7 @@
           [showPastedTab]="pasted.visible()"
           [showCombined]="combined.visible()"
           [openNotesRequest]="newMeeting.openNotesRequest()"
+          [importedShown]="importedTranscripts.shown()"
           [summaryGuidelines]="facade.summaryGuidelines()"
           [summaryInstructionDrafts]="summaryInstructions.drafts()"
           (playbackTimeChanged)="notes.onPlaybackTime($event)"
@@ -184,6 +185,7 @@
           (startRecordingRequested)="onRecord()"
           (newMeetingRequested)="newMeeting.onNew()"
           (recordAudioRequested)="newMeeting.onRecordAudio()"
+          (importTranscriptRequested)="importedTranscripts.onImport()"
           (importRequested)="onImportRequested()"
           (retranscribeRequested)="onRetranscribeRequested()"
           (replaceAudioRequested)="onReplaceAudioRequested()"
@@ -219,6 +221,7 @@
             (removed)="pasted.onRemoved($event)"
           />
         }
+        <app-imported-transcripts slot="imported" />
         @if (notes.visible()) {
           <app-notes-panel
             slot="notes"

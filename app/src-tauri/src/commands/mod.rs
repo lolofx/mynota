@@ -9,6 +9,7 @@ pub mod export;
 pub mod external_summary;
 pub mod folders;
 pub mod import;
+pub mod import_transcript;
 pub mod languages;
 pub mod meetings;
 pub mod models;

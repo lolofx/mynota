@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::auto_export;
-use crate::domain::{ExternalSummary, Meeting, MeetingId, Summary};
+use crate::domain::{ExternalSummary, ImportedTranscript, Meeting, MeetingId, Summary};
 use crate::error::AppError;
 use crate::export_link::LinkState;
 use crate::md_format;
@@ -342,9 +342,12 @@ pub fn export_meeting_confined(
     let summaries = load_summaries(store, id, &meeting)?;
     let notes = store.read_notes(id)?;
     let external = store.read_external_summaries(id)?;
+    let imported = store.read_imported_transcripts(id)?;
 
     let contents = match format {
-        ExportFormat::Markdown => Ok(render_markdown(&meeting, &summaries, &external, &notes)),
+        ExportFormat::Markdown => Ok(render_markdown(
+            &meeting, &summaries, &external, &imported, &notes,
+        )),
         ExportFormat::Text => Ok(render_text(&meeting, &summaries)),
         ExportFormat::Json => render_json(&meeting, &summaries),
     }?;
@@ -432,7 +435,8 @@ pub fn render_contract(
     let summaries = load_summaries(store, id, &meeting)?;
     let notes = store.read_notes(id)?;
     let external = store.read_external_summaries(id)?;
-    let markdown = render_markdown(&meeting, &summaries, &external, &notes);
+    let imported = store.read_imported_transcripts(id)?;
+    let markdown = render_markdown(&meeting, &summaries, &external, &imported, &notes);
     Ok((meeting, markdown))
 }
 
@@ -447,6 +451,7 @@ fn render_markdown(
     meeting: &Meeting,
     summaries: &[Summary],
     external: &[ExternalSummary],
+    imported: &[ImportedTranscript],
     notes: &str,
 ) -> String {
     let mut segments: Vec<&TranscriptSegment> = meeting
@@ -477,6 +482,15 @@ fn render_markdown(
         });
     }
 
+    for name in imported
+        .iter()
+        .flat_map(|t| t.lines.iter().filter_map(|l| l.speaker.as_ref()))
+    {
+        if !speakers.contains(name) {
+            speakers.push(name.clone());
+        }
+    }
+
     let duration_sec = if meeting.duration_sec > 0.0 {
         meeting.duration_sec
     } else {
@@ -497,11 +511,11 @@ fn render_markdown(
         tags: meeting.tags.clone(),
         language: meeting.audio_language.clone(),
         speakers,
-        sources: if has_audio {
-            vec!["audio".to_string()]
-        } else {
-            Vec::new()
-        },
+        sources: has_audio
+            .then(|| "audio".to_string())
+            .into_iter()
+            .chain(imported.iter().map(|t| t.source.clone()))
+            .collect(),
         // An archived meeting says so; its file stays in the vault.
         status: if meeting.archived {
             "archived"
@@ -525,6 +539,21 @@ fn render_markdown(
             .collect(),
         notes: notes.to_string(),
         transcript,
+        imports: imported
+            .iter()
+            .map(|t| {
+                let lines = t
+                    .lines
+                    .iter()
+                    .map(|l| md_format::Line {
+                        start_sec: l.start_sec,
+                        speaker: l.speaker.clone(),
+                        text: l.text.clone(),
+                    })
+                    .collect();
+                (t.source.clone(), lines)
+            })
+            .collect(),
     })
 }
 
@@ -626,8 +655,8 @@ mod tests {
         let plain = Meeting::new("Weekly");
         let tagged = plain.with_capture_hints(Some("en"), None);
 
-        assert!(!render_markdown(&plain, &[], &[], "").contains("language:"));
-        assert!(render_markdown(&tagged, &[], &[], "").contains("\nlanguage: en\n"));
+        assert!(!render_markdown(&plain, &[], &[], &[], "").contains("language:"));
+        assert!(render_markdown(&tagged, &[], &[], &[], "").contains("\nlanguage: en\n"));
     }
 
     // --- validate_export_destination: at-rest confinement (security

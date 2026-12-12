@@ -68,3 +68,20 @@ pub struct ExternalSummary {
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
+
+/// One line of a transcript imported from another tool.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ImportedLine {
+    pub start_sec: u32,
+    pub speaker: Option<String>,
+    pub text: String,
+}
+
+/// A transcript imported from another tool (Teams...), kept apart from the
+/// meeting so a long transcript never travels in its DTO. `source` is the id
+/// of its `transcript:<source>` block in the exported file.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ImportedTranscript {
+    pub source: String,
+    pub lines: Vec<ImportedLine>,
+}

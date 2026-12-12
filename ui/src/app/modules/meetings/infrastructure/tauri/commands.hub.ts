@@ -16,6 +16,25 @@ export interface HubCommandSignatures {
     };
     result: MeetingDto;
   };
+  /** Imports a WebVTT / text transcript into a meeting, or into a new one without audio (P7). */
+  readonly import_transcript: {
+    args: {
+      readonly path: string;
+      readonly source?: string;
+      readonly meetingId?: string;
+      readonly title?: string;
+      readonly folderId?: string;
+    };
+    result: MeetingDto;
+  };
+  /** The transcripts imported into a meeting, in import order (P7). */
+  readonly list_imported_transcripts: {
+    args: { readonly meetingId: string };
+    result: readonly {
+      readonly source: string;
+      readonly lines: readonly { readonly startSec: number; readonly speaker: string | null; readonly text: string }[];
+    }[];
+  };
   /** Replaces the free tags of a meeting (P4); the backend normalizes them. */
   readonly set_meeting_tags: { args: { readonly meetingId: string; readonly tags: readonly string[] }; result: MeetingDto };
   /** Whether the meeting's exported file is linked, missing or never exported (ADR 0022). */
