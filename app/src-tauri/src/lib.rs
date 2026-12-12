@@ -24,6 +24,7 @@ pub mod md_format;
 pub mod md_import;
 pub mod md_parse;
 pub mod md_sync;
+pub mod note_adopt;
 pub mod menu;
 pub mod model_init;
 pub mod paths;
@@ -150,6 +151,7 @@ pub fn run() {
             commands::import::import_audio,
             commands::import_transcript::import_transcript,
             commands::import_transcript::list_imported_transcripts,
+            commands::open_note::open_note,
             commands::import::retranscribe_meeting,
             commands::import::cancel_import,
             commands::import::diarize_meeting,

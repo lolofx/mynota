@@ -88,16 +88,16 @@ pub fn block(name: &str, body: &str) -> String {
     }
 }
 
-fn begin(name: &str) -> String {
+pub(crate) fn begin(name: &str) -> String {
     format!("<!-- mynota:begin {name} -->")
 }
 
-fn end(name: &str) -> String {
+pub(crate) fn end(name: &str) -> String {
     format!("<!-- mynota:end {name} -->")
 }
 
 /// Byte range of the text between the markers of `name`, markers excluded.
-fn block_range(doc: &str, name: &str) -> Option<(usize, usize)> {
+pub(crate) fn block_range(doc: &str, name: &str) -> Option<(usize, usize)> {
     let open = begin(name);
     let close = end(name);
     let start = doc.find(&open)? + open.len();
@@ -106,11 +106,11 @@ fn block_range(doc: &str, name: &str) -> Option<(usize, usize)> {
 }
 
 /// A UTF-8 byte order mark some editors put first.
-const BOM: char = '\u{feff}';
+pub(crate) const BOM: char = '\u{feff}';
 
 /// Splits a document into its front matter lines and the rest. `None` when
 /// the document does not open with a closed `---` front matter.
-fn split_front_matter(doc: &str) -> Option<(Vec<&str>, &str)> {
+pub(crate) fn split_front_matter(doc: &str) -> Option<(Vec<&str>, &str)> {
     let rest = doc.strip_prefix(BOM).unwrap_or(doc).strip_prefix("---\n")?;
     let mut offset = 0;
     let mut lines = Vec::new();
@@ -320,7 +320,7 @@ fn same_tags(a: &str, b: &str) -> bool {
 
 /// Puts a block that the file lacks at its rank: after the nearest block
 /// before it, else before the nearest block after it, else at the end.
-fn insert_block(body: &mut String, names: &[String], index: usize, inner: &str) {
+pub(crate) fn insert_block(body: &mut String, names: &[String], index: usize, inner: &str) {
     let name = &names[index];
     let whole = format!("{}{inner}{}", begin(name), end(name));
     for previous in names[..index].iter().rev() {
@@ -343,7 +343,7 @@ fn insert_block(body: &mut String, names: &[String], index: usize, inner: &str) 
     body.push('\n');
 }
 
-fn assemble(bom: bool, crlf: bool, front: &[String], body: &str) -> String {
+pub(crate) fn assemble(bom: bool, crlf: bool, front: &[String], body: &str) -> String {
     let mut out = String::new();
     if bom {
         out.push(BOM);
@@ -559,7 +559,7 @@ pub fn state(folder: &Path, relative: Option<&str>) -> LinkState {
     }
 }
 
-fn is_markdown(path: &Path) -> bool {
+pub(crate) fn is_markdown(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("md"))
@@ -650,7 +650,7 @@ fn write_temporary(path: &Path, contents: &str) -> io::Result<PathBuf> {
 /// Replaces `path` by `contents` only if it still holds `expected`: the file is
 /// read again just before the rename. `Ok(false)` means it changed meanwhile
 /// and nothing was written.
-fn write_if_unchanged(path: &Path, expected: &str, contents: &str) -> io::Result<bool> {
+pub(crate) fn write_if_unchanged(path: &Path, expected: &str, contents: &str) -> io::Result<bool> {
     let temporary = write_temporary(path, contents)?;
     if fs::read_to_string(path).ok().as_deref() != Some(expected) {
         let _ = fs::remove_file(&temporary);
