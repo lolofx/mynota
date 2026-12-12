@@ -13,8 +13,9 @@ use crate::combined_report::{
     COMBINED_TEMPLATE_NAME,
 };
 use crate::commands::summary::{
-    build_render_context, emit_done, infer_markdown, load_general_guidelines, load_template,
-    parse_meeting_id, resolve_instructions, SummarizerReleaseGuard,
+    build_multi_source_context, emit_done, guard_divergences, infer_markdown,
+    load_general_guidelines, load_template, parse_meeting_id, resolve_instructions,
+    SummarizerReleaseGuard,
 };
 use crate::domain::{Meeting, MeetingId, Summary, SummaryRef};
 use crate::dto::{CombinedResultDto, SummarizeInstructionsDto, SummaryDto};
@@ -136,12 +137,23 @@ fn run_combined(
     let meeting = state.store.get(id)?;
     let specs = section_specs(app, names)?;
     let template = combined_template(&specs)?;
-    let ctx = build_render_context(
+    let (ctx, sources) = build_multi_source_context(
+        state.store.as_ref(),
         &meeting,
         language_label,
         instructions_for(instructions.as_ref())?,
     )?;
-    let markdown = infer_markdown(app, state, &id, COMBINED_TEMPLATE_NAME, &template, &ctx)?;
+    guard_divergences(names, sources)?;
+    let single_pass = crate::summary_input::wants_divergences(names);
+    let markdown = infer_markdown(
+        app,
+        state,
+        &id,
+        COMBINED_TEMPLATE_NAME,
+        &template,
+        &ctx,
+        single_pass,
+    )?;
     land_report(app, state, meeting, &markdown, language_code, names)
 }
 
@@ -163,11 +175,13 @@ pub async fn build_external_prompt(
         let specs = section_specs(&app, &templates)?;
         let template = combined_template(&specs)?;
         let (_, language_label) = resolve(language.as_deref());
-        let ctx = build_render_context(
+        let (ctx, sources) = build_multi_source_context(
+            state.store.as_ref(),
             &meeting,
             language_label,
             instructions_for(instructions.as_ref())?,
         )?;
+        guard_divergences(&templates, sources)?;
         Ok(external_request(&template.render(&ctx)))
     })
     .await

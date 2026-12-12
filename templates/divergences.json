@@ -1,0 +1,55 @@
+{
+  "$schema": "./schema.json",
+  "name": "divergences",
+  "label": "Divergences",
+  "emoji": "🔀",
+  "description": "Compare the transcript sources of a meeting and list the differences that matter (names, figures, decisions, actions), with both versions and a recommendation. Needs at least two sources.",
+  "prompt": "You are comparing several transcripts of the same meeting, titled \"{title}\", that lasted {duration}. Each transcript is under a header '=== Source: <name> ===' (for instance the app's own transcription and an imported one from another tool). A section '=== User's notes ... ===' may follow: those are the user's own notes, not a source; use them only to judge which version is right. List only the differences that matter: names, figures, dates, decisions, and action items (who does what). Ignore wording, filler and transcription typos that do not change the meaning. For each difference give: what it is about, the version of each source, your recommendation of which one to keep, and why. If the sources agree on everything that matters, say so in one sentence. Do not invent anything that is in no source.\n\nTranscript:\n{transcript}\n\nWrite your entire response in {language}.\n\nDivergences:",
+  "section_schema": {
+    "type": "object",
+    "required": [
+      "divergences"
+    ],
+    "properties": {
+      "divergences": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "topic",
+            "versions"
+          ],
+          "properties": {
+            "topic": {
+              "type": "string"
+            },
+            "versions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "recommendation": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

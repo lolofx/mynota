@@ -60,6 +60,11 @@ Every template file matches `schema.json` (JSON Schema draft 2020-12):
 - `decisions.json` — decisions made and their rationale
   (`decisions: [{ decision, rationale }]`).
 - `meeting-notes.json` — full notes: `{ summary, discussion, decisions[] }`.
+- `divergences.json` — differences between the transcript sources of a
+  meeting (names, figures, decisions, actions), both versions and a
+  recommendation. Offered only with two or more sources; the local engine
+  refuses it past a single pass (the summary server or the external request
+  take it). Block `summary:divergences` in the exported file.
 
 `diarize-judge.json` is an internal diarization judge, not a summary
 template; discovery skips it.
