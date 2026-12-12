@@ -219,7 +219,8 @@
     "start": "Démarrer une réunion",
     "import": "Importer un enregistrement",
     "newMeeting": "Nouvelle réunion",
-    "importTranscript": "Importer un transcript"
+    "importTranscript": "Importer un transcript",
+    "openNote": "Ouvrir une note…"
   },
   "templates": {
     "key-points": {
