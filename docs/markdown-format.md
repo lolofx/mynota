@@ -113,3 +113,7 @@ The app displays a meeting from its file. It reads the file when the meeting is 
 Re-transcribing, detecting speakers or regenerating a summary replaces what you wrote in the file: the app asks first.
 
 The export folder is required. The first time one is chosen, every existing meeting is exported once (progress shown).
+
+## Imported transcripts (P7)
+
+A transcript made by another tool (Teams: `.vtt`, or text copied from its Transcript pane, or `[hh:mm:ss] Name: text` lines) becomes a `transcript:<source>` block (`## Transcript (<source>)`), after the audio one, and its source is listed in `sources`. Timestamps are those of the source, not of a mynota recording. The lines are cached in `imported-transcripts.json` next to `meeting.json` (never in the meeting DTO). A correction made in the file is read back like the audio transcript's; importing the same source again replaces it. The app shows imported transcripts read-only: the file is where they are corrected. Names of the source are display names; matching them to mynota's speakers is a later phase.
