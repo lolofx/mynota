@@ -15,6 +15,7 @@
     (startRecordingRequested)="startRecordingRequested.emit()"
     (newMeetingRequested)="newMeetingRequested.emit()"
     (importRequested)="importRequested.emit()"
+    (importTranscriptRequested)="importTranscriptRequested.emit()"
   />
 } @else {
     <header class="detail-heading">
@@ -208,6 +209,16 @@
           {{ 'detail.recordAudio' | transloco }}
         </button>
       }
+      @if (!isLive()) {
+        <button
+          type="button"
+          class="import-transcript"
+          [attr.title]="'detail.importTranscriptTitle' | transloco"
+          (click)="importTranscriptRequested.emit()"
+        >
+          {{ 'detail.importTranscript' | transloco }}
+        </button>
+      }
       @if (!blankMeeting()) {
         <button
           type="button"
@@ -279,6 +290,7 @@
         </button>
       }
     </div>
+    <ng-content select="[slot=imported]" />
     @if (showLiveTranscript()) {
       <app-live-transcript
         [finalizedSegments]="finalizedSegments()"
@@ -291,7 +303,7 @@
       <div class="diarize-loading" role="status">
         <span class="spinner" aria-hidden="true"></span> {{ 'detail.detecting' | transloco }}
       </div>
-    } @else {
+    } @else if (!importedShown()) {
       <app-transcript-view
         [transcript]="meeting()!.transcript"
         [editable]="!isLive()"

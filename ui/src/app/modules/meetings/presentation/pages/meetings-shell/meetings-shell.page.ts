@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", 428] */
+/* eslint max-lines: ["error", 432] */
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -38,6 +38,8 @@ import { formatMmSs } from '../../utils/format-display.util';
 import { createSkillEditorControls } from './meetings-shell.page.skills.support';
 import { createAudioPurgeControls, createCombinedReportControls, createNotesControls, createPastedSummariesControls } from './meetings-shell.page.notes.support';
 import { createNewMeetingControls } from './meetings-shell.page.new-meeting.support';
+import { createImportedTranscriptControls } from './meetings-shell.page.imported.support';
+import { ImportedTranscriptsComponent } from '../../components/imported-transcripts/imported-transcripts.component';
 import { createTagsControls } from './meetings-shell.page.tags.support';
 import { MeetingTagsComponent } from '../../components/meeting-tags/meeting-tags.component';
 import { createExportLinkControls } from './meetings-shell.page.export-link.support';
@@ -51,7 +53,7 @@ import { buildExportFilename, CHECKING_SYSTEM_AUDIO, createLayoutControls, creat
  */
 @Component({
   selector: 'app-meetings-shell-page',
-  imports: [AudioPurgeStripComponent, CombinedReportComponent, TemplatePromptDialogComponent, PastedSummariesComponent, NotesPanelComponent, ExportLinkStripComponent, MeetingTagsComponent, MeetingSidebarComponent, SidebarSplitterComponent, MeetingDetailPaneComponent, RecordControlComponent, AttributionComponent, SettingsComponent, UpdateConsentDialogComponent, SystemAudioBlockDialogComponent, ExportFolderGateComponent, OverwriteConfirmDialogComponent, UpdateBannerComponent, TranslocoPipe],
+  imports: [ImportedTranscriptsComponent, AudioPurgeStripComponent, CombinedReportComponent, TemplatePromptDialogComponent, PastedSummariesComponent, NotesPanelComponent, ExportLinkStripComponent, MeetingTagsComponent, MeetingSidebarComponent, SidebarSplitterComponent, MeetingDetailPaneComponent, RecordControlComponent, AttributionComponent, SettingsComponent, UpdateConsentDialogComponent, SystemAudioBlockDialogComponent, ExportFolderGateComponent, OverwriteConfirmDialogComponent, UpdateBannerComponent, TranslocoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './meetings-shell.page.html',
   styleUrl: './meetings-shell.page.scss',
@@ -82,6 +84,7 @@ export class MeetingsShellPage implements OnInit {
   protected readonly exportLink = createExportLinkControls(this.facade);
   protected readonly tagsControls = createTagsControls();
   protected readonly newMeeting = createNewMeetingControls(this.facade, this.systemAudioGuard);
+  protected readonly importedTranscripts = createImportedTranscriptControls(this.facade);
   protected readonly exportGate = createExportGateControls();
   /** Stub-tolerant like the other facade reads: shell specs that stub the facade have no `overwrite`. */
   protected readonly overwritePending = computed(() => (this.facade as Partial<Pick<MeetingsFacade, 'overwrite'>>).overwrite?.pending() ?? null);

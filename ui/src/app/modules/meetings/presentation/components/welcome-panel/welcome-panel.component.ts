@@ -23,6 +23,8 @@ export class WelcomePanelComponent {
 
   readonly startRecordingRequested = output<void>();
   readonly importRequested = output<void>();
+  /** "Import a transcript": a VTT / TXT file becomes a meeting without audio (P7). */
+  readonly importTranscriptRequested = output<void>();
   /** "New meeting": a meeting without audio, opened on its notes (P5). */
   readonly newMeetingRequested = output<void>();
 
