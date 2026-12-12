@@ -1,0 +1,42 @@
+@if (facade; as facade) {
+  @if (facade.transcripts().length > 0) {
+    <div class="sources" role="tablist" [attr.aria-label]="'imported.sources' | transloco">
+      <button
+        type="button"
+        role="tab"
+        class="source"
+        [class.active]="facade.source() === audio"
+        [attr.aria-selected]="facade.source() === audio"
+        (click)="facade.select(audio)"
+      >
+        {{ 'imported.audio' | transloco }}
+      </button>
+      @for (transcript of facade.transcripts(); track transcript.source) {
+        <button
+          type="button"
+          role="tab"
+          class="source"
+          [class.active]="facade.source() === transcript.source"
+          [attr.aria-selected]="facade.source() === transcript.source"
+          (click)="facade.select(transcript.source)"
+        >
+          {{ transcript.source }}
+        </button>
+      }
+    </div>
+  }
+  @if (facade.shown(); as shown) {
+    <p class="hint">{{ 'imported.readOnly' | transloco }}</p>
+    <ol class="lines">
+      @for (line of shown.lines; track $index) {
+        <li class="line">
+          <span class="clock">{{ clock(line.startSec) }}</span>
+          @if (line.speaker) {
+            <strong class="speaker">{{ line.speaker }}</strong>
+          }
+          <span class="text">{{ line.text }}</span>
+        </li>
+      }
+    </ol>
+  }
+}

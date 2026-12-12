@@ -31,5 +31,13 @@
     >
       {{ 'welcome.import' | transloco }}
     </button>
+    <button
+      type="button"
+      class="import-transcript"
+      [disabled]="actionsDisabled()"
+      (click)="importTranscriptRequested.emit()"
+    >
+      {{ 'welcome.importTranscript' | transloco }}
+    </button>
   </div>
 </div>

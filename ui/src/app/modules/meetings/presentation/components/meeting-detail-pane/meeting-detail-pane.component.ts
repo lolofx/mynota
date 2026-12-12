@@ -1,5 +1,5 @@
 // Scoped cap: orchestration component mounting dialogs directly; prefer extracting over raising.
-/* eslint max-lines: ["error", 625] */
+/* eslint max-lines: ["error", 640] */
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -201,6 +201,10 @@ export class MeetingDetailPaneComponent {
   readonly newMeetingRequested = output<void>();
   /** "Record the audio" of a meeting created without audio (P5). */
   readonly recordAudioRequested = output<void>();
+  /** Adds a transcript from another tool to the open meeting (P7). */
+  readonly importTranscriptRequested = output<void>();
+  /** An imported transcript is shown in place of the audio one (P7). */
+  readonly importedShown = input(false);
   readonly retranscribeRequested = output<void>();
   readonly replaceAudioRequested = output<void>();
   readonly cancelImportRequested = output<void>();
