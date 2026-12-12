@@ -9,7 +9,7 @@ use std::path::Path;
 
 use time::{OffsetDateTime, PrimitiveDateTime, UtcOffset};
 
-use crate::domain::{ExternalSummary, MeetingId, SummaryRef};
+use crate::domain::{ExternalSummary, ImportedLine, ImportedTranscript, MeetingId, SummaryRef};
 use crate::error::AppError;
 use crate::md_sync::{self, Import};
 use crate::store::MeetingStore;
@@ -38,6 +38,15 @@ fn parse_local(value: &str) -> Option<OffsetDateTime> {
     let naive = PrimitiveDateTime::parse(value, &format).ok()?;
     let offset = UtcOffset::local_offset_at(naive.assume_utc()).unwrap_or(UtcOffset::UTC);
     Some(naive.assume_offset(offset))
+}
+
+/// A line read from the file, as the cache of an imported transcript keeps it.
+fn imported_line(line: &crate::md_format::Line) -> ImportedLine {
+    ImportedLine {
+        start_sec: line.start_sec,
+        speaker: line.speaker.clone(),
+        text: line.text.clone(),
+    }
 }
 
 /// Reads the linked file of `id` and takes into the meeting every zone the
@@ -85,6 +94,7 @@ pub fn sync_locked(
     let mut transcript = None;
     let mut refs: Vec<SummaryRef> = Vec::new();
     let mut externals: Option<Vec<ExternalSummary>> = None;
+    let mut imported: Option<Vec<ImportedTranscript>> = None;
     let mut dropped: Vec<(String, String)> = Vec::new();
 
     // Notes typed in the app and not written yet win over the file's: the
@@ -179,6 +189,20 @@ pub fn sync_locked(
                     }
                 }
             }
+            Import::Imported { source, lines } => {
+                if imported.is_none() {
+                    imported = Some(store.read_imported_transcripts(id)?);
+                }
+                let Some(list) = imported.as_mut() else {
+                    continue;
+                };
+                // A block the app does not know (the knowledge base added it)
+                // is not a transcript of this meeting: left to the file.
+                match list.iter_mut().find(|t| t.source == source) {
+                    Some(t) => t.lines = lines.iter().map(imported_line).collect(),
+                    None => done = false,
+                }
+            }
             Import::Transcript(lines) => {
                 let current = meeting.transcript.clone().unwrap_or_default();
                 let sync = md_sync::sync_transcript(&current, &meeting.speaker_names, &lines);
@@ -204,6 +228,10 @@ pub fn sync_locked(
     }
     if let Some(list) = externals {
         store.write_external_summaries(id, &list)?;
+    }
+
+    if let Some(list) = imported {
+        store.write_imported_transcripts(id, &list)?;
     }
 
     // Reloaded: deleting a summary saved the meeting on its own.
