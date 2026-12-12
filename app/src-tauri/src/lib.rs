@@ -34,6 +34,7 @@ pub mod session_manifest;
 pub mod state;
 pub mod storage_prefs;
 pub mod store;
+pub mod summary_input;
 pub mod summary_models;
 pub mod summary_prefs;
 pub mod template_prefs;
