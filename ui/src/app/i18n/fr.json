@@ -207,13 +207,19 @@
     "stop": "Arrêter l’enregistrement",
     "close": "Fermer"
   },
+  "imported": {
+    "audio": "Audio",
+    "readOnly": "Lecture seule : corrigez-le dans le fichier exporté.",
+    "sources": "Source du transcript"
+  },
   "welcome": {
     "title": "Bienvenue dans Mynota",
     "hint": "Tout reste sur cet appareil.",
     "preparing": "Préparation…",
     "start": "Démarrer une réunion",
     "import": "Importer un enregistrement",
-    "newMeeting": "Nouvelle réunion"
+    "newMeeting": "Nouvelle réunion",
+    "importTranscript": "Importer un transcript"
   },
   "templates": {
     "key-points": {
@@ -502,6 +508,8 @@
     "exporting": "Export en cours…",
     "export": "Exporter",
     "droppedAudio": "Une partie de l’audio n’a pas été transcrite. L’enregistrement est intact — retranscrivez depuis l’audio pour récupérer la transcription complète.",
+    "importTranscript": "Importer un transcript",
+    "importTranscriptTitle": "Ajouter à cette réunion un transcript de Teams ou d’un autre outil (.vtt ou .txt)",
     "recordAudio": "Enregistrer l’audio",
     "recordAudioTitle": "Enregistrer l’audio de cette réunion : elle garde ses notes et son fichier",
     "retranscribe": "Retranscrire depuis l’audio",

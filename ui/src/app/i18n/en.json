@@ -207,13 +207,19 @@
     "stop": "Stop recording",
     "close": "Close"
   },
+  "imported": {
+    "audio": "Audio",
+    "readOnly": "Read-only: correct it in the exported file.",
+    "sources": "Transcript source"
+  },
   "welcome": {
     "title": "Welcome to Mynota",
     "hint": "Everything stays on this device.",
     "preparing": "Preparing…",
     "start": "Start a meeting",
     "import": "Import a recording",
-    "newMeeting": "New meeting"
+    "newMeeting": "New meeting",
+    "importTranscript": "Import a transcript"
   },
   "templates": {
     "key-points": {
@@ -502,6 +508,8 @@
     "exporting": "Exporting…",
     "export": "Export",
     "droppedAudio": "Some audio wasn't transcribed. The recording is intact — re-transcribe from audio to recover the full transcript.",
+    "importTranscript": "Import a transcript",
+    "importTranscriptTitle": "Add a transcript from Teams or another tool (.vtt or .txt) to this meeting",
     "recordAudio": "Record the audio",
     "recordAudioTitle": "Record the audio of this meeting: it keeps its notes and its file",
     "retranscribe": "Re-transcribe from audio",
