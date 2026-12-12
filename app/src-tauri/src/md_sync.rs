@@ -37,6 +37,11 @@ pub enum Import {
     },
     /// The lines of the `audio` transcript.
     Transcript(Vec<Line>),
+    /// The lines of a transcript imported from another tool.
+    Imported {
+        source: String,
+        lines: Vec<Line>,
+    },
 }
 
 impl Import {
@@ -52,6 +57,7 @@ impl Import {
             Import::Notes(_) => "block:notes".to_string(),
             Import::Pasted { id, .. } => format!("block:pasted:{id}"),
             Import::Transcript(_) => TRANSCRIPT_ZONE.to_string(),
+            Import::Imported { source, .. } => format!("block:transcript:{source}"),
             Import::Tags(_) => return None,
         })
     }
@@ -134,6 +140,11 @@ pub fn imports(parsed: &Parsed, modified: &[String], only_notes: bool) -> Vec<Im
                 });
             } else if id == "transcript:audio" {
                 out.push(Import::Transcript(md_parse::parse_transcript(&block.body)));
+            } else if let Some(source) = id.strip_prefix("transcript:") {
+                out.push(Import::Imported {
+                    source: source.to_string(),
+                    lines: md_parse::parse_transcript(&block.body),
+                });
             }
         }
     }
@@ -576,6 +587,26 @@ mod tests {
             markdown: "- b".into()
         }));
         assert!(got.contains(&Import::Transcript(vec![line(3, Some("Me"), "Salut")])));
+    }
+
+    #[test]
+    fn a_modified_imported_transcript_is_read_by_source() {
+        let text = render(&DocInput {
+            sources: vec!["audio".into(), "teams".into()],
+            imports: vec![("teams".into(), vec![line(4, Some("Alice"), "Oui")])],
+            ..doc()
+        })
+        .replace("Oui", "Non");
+        let parsed = md_parse::parse(&text).expect("parse");
+        let got = imports(&parsed, &zones(&["block:transcript:teams"]), false);
+        assert_eq!(
+            got,
+            vec![Import::Imported {
+                source: "teams".into(),
+                lines: vec![line(4, Some("Alice"), "Non")]
+            }]
+        );
+        assert_eq!(got[0].zone().as_deref(), Some("block:transcript:teams"));
         assert!(!got.iter().any(|i| matches!(i, Import::Tags(_))));
     }
 

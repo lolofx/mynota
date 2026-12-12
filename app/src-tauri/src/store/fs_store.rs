@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 
 use crate::domain::meeting::{Meeting, MeetingId};
 use crate::domain::placement::effective_position;
-use crate::domain::summary::{ExternalSummary, Summary};
+use crate::domain::summary::{ExternalSummary, ImportedTranscript, Summary};
 use crate::error::AppError;
 use crate::paths;
 use crate::store::MeetingStore;
@@ -18,6 +18,8 @@ const MEETING_FILE: &str = "meeting.json";
 const MEETING_TMP_FILE: &str = "meeting.json.tmp";
 const EXTERNAL_FILE: &str = "external-summaries.json";
 const EXTERNAL_TMP_FILE: &str = "external-summaries.json.tmp";
+const IMPORTED_FILE: &str = "imported-transcripts.json";
+const IMPORTED_TMP_FILE: &str = "imported-transcripts.json.tmp";
 const NOTES_FILE: &str = "notes.md";
 const NOTES_TMP_FILE: &str = "notes.md.tmp";
 const AUDIO_FILE: &str = "audio.wav";
@@ -272,6 +274,39 @@ impl MeetingStore for FsMeetingStore {
         let tmp = dir.join(EXTERNAL_TMP_FILE);
         paths::write_0600(&tmp, json.as_bytes())?;
         fs::rename(&tmp, dir.join(EXTERNAL_FILE)).inspect_err(|_| {
+            let _ = fs::remove_file(&tmp);
+        })?;
+        Ok(())
+    }
+
+    fn read_imported_transcripts(
+        &self,
+        id: MeetingId,
+    ) -> Result<Vec<ImportedTranscript>, AppError> {
+        if !self.meeting_dir(id).is_dir() {
+            return Err(AppError::NotFound(id.to_string()));
+        }
+        match fs::read_to_string(self.meeting_dir(id).join(IMPORTED_FILE)) {
+            Ok(raw) => serde_json::from_str(&raw).map_err(|err| AppError::Store(err.to_string())),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    fn write_imported_transcripts(
+        &self,
+        id: MeetingId,
+        transcripts: &[ImportedTranscript],
+    ) -> Result<(), AppError> {
+        let dir = self.meeting_dir(id);
+        if !dir.is_dir() {
+            return Err(AppError::NotFound(id.to_string()));
+        }
+        let json = serde_json::to_string_pretty(transcripts)
+            .map_err(|err| AppError::Store(err.to_string()))?;
+        let tmp = dir.join(IMPORTED_TMP_FILE);
+        paths::write_0600(&tmp, json.as_bytes())?;
+        fs::rename(&tmp, dir.join(IMPORTED_FILE)).inspect_err(|_| {
             let _ = fs::remove_file(&tmp);
         })?;
         Ok(())
