@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use crate::domain::folder::{Folder, FolderId};
 use crate::domain::meeting::{Meeting, MeetingId};
-use crate::domain::summary::{ExternalSummary, Summary};
+use crate::domain::summary::{ExternalSummary, ImportedTranscript, Summary};
 use crate::error::AppError;
 
 /// Persistence port for meetings and their summaries.
@@ -110,6 +110,17 @@ pub trait MeetingStore {
         &self,
         id: MeetingId,
         summaries: &[ExternalSummary],
+    ) -> Result<(), AppError>;
+
+    /// Loads the transcripts imported from other tools, in import order.
+    fn read_imported_transcripts(&self, id: MeetingId)
+        -> Result<Vec<ImportedTranscript>, AppError>;
+
+    /// Replaces the imported transcripts of a meeting.
+    fn write_imported_transcripts(
+        &self,
+        id: MeetingId,
+        transcripts: &[ImportedTranscript],
     ) -> Result<(), AppError>;
 
     /// Deletes a previously saved summary's markdown for a

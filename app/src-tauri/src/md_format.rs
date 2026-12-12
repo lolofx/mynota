@@ -57,6 +57,9 @@ pub struct DocInput {
     pub notes: String,
     /// Lines of the `audio` transcript; the block exists when `sources` has `audio`.
     pub transcript: Vec<Line>,
+    /// Transcripts imported from other tools: source id, lines. One
+    /// `transcript:<source>` block each, after the audio one.
+    pub imports: Vec<(String, Vec<Line>)>,
 }
 
 /// `hh:mm:ss` for a number of seconds (fractions dropped, negatives as 0).
@@ -227,6 +230,13 @@ pub fn render(doc: &DocInput) -> String {
             titled("Transcript (audio)", &lines.join("\n")),
         ));
     }
+    for (source, lines) in &doc.imports {
+        let lines: Vec<String> = lines.iter().map(transcript_line).collect();
+        blocks.push((
+            format!("transcript:{source}"),
+            titled(&format!("Transcript ({source})"), &lines.join("\n")),
+        ));
+    }
 
     let mut out = front_matter(doc);
     for (name, body) in &blocks {
@@ -321,6 +331,28 @@ mod tests {
         assert!(text.contains("## Summary\n\nRésumé.\n"));
         assert!(text.contains("## Copilot\n\n- point\n"));
         assert!(text.contains("## Transcript (audio)\n\n[00:00:03] Moi: Bonjour\n"));
+    }
+
+    #[test]
+    fn imported_transcripts_follow_the_audio_one() {
+        let text = render(&DocInput {
+            sources: vec!["audio".into(), "teams".into()],
+            imports: vec![(
+                "teams".into(),
+                vec![Line {
+                    start_sec: 3,
+                    speaker: Some("Alice".into()),
+                    text: "Bonjour".into(),
+                }],
+            )],
+            ..sample()
+        });
+        assert!(text.contains("sources:\n  - audio\n  - teams\n"));
+        let audio = text.find("transcript:audio").unwrap();
+        let teams = text.find("transcript:teams").unwrap();
+        assert!(audio < teams);
+        assert!(text.contains("## Transcript (teams)\n"));
+        assert!(text.contains("[00:00:03] Alice: Bonjour"));
     }
 
     #[test]
