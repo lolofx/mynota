@@ -25,6 +25,8 @@ export class WelcomePanelComponent {
   readonly importRequested = output<void>();
   /** "Import a transcript": a VTT / TXT file becomes a meeting without audio (P7). */
   readonly importTranscriptRequested = output<void>();
+  /** "Open a note": a Markdown file of the export folder becomes a meeting (P9). */
+  readonly openNoteRequested = output<void>();
   /** "New meeting": a meeting without audio, opened on its notes (P5). */
   readonly newMeetingRequested = output<void>();
 

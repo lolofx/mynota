@@ -14,8 +14,12 @@ export class InMemoryFileDialogFake extends FileDialogPort {
     return this.nextPath;
   }
 
-  override async open(filters: readonly FileDialogFilter[]): Promise<string | null> {
+  /** Folder passed to the last `open` call. */
+  lastStartIn: string | undefined;
+
+  override async open(filters: readonly FileDialogFilter[], startIn?: string): Promise<string | null> {
     void filters;
+    this.lastStartIn = startIn;
     return this.nextPath;
   }
 

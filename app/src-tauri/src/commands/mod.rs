@@ -15,6 +15,7 @@ pub mod meetings;
 pub mod models;
 pub mod new_meeting;
 pub mod notes;
+pub mod open_note;
 pub mod placement;
 pub mod recording;
 pub mod storage;

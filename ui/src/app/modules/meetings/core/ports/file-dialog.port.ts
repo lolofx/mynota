@@ -11,7 +11,8 @@ export interface FileDialogFilter {
  */
 export abstract class FileDialogPort {
   abstract save(suggestedName: string, extension: string): Promise<string | null>;
-  abstract open(filters: readonly FileDialogFilter[]): Promise<string | null>;
+  /** `startIn`: folder the dialog opens on. */
+  abstract open(filters: readonly FileDialogFilter[], startIn?: string): Promise<string | null>;
   /**
    * Maps onto the native OS directory picker (the dialog plugin's open
    * entry with directory selection enabled). Returns the chosen absolute

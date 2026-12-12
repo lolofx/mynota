@@ -113,6 +113,9 @@ import { TauriCombinedReportAdapter } from './infrastructure/tauri/tauri-combine
 import { TauriExternalSummariesAdapter } from './infrastructure/tauri/tauri-external-summaries.adapter';
 import { TauriMeetingTagsAdapter } from './infrastructure/tauri/tauri-meeting-tags.adapter';
 import { MeetingTagsPort } from './core/ports/meeting-tags.port';
+import { NoteOpenPort } from './core/ports/note-open.port';
+import { TauriNoteOpenAdapter } from './infrastructure/tauri/tauri-note-open.adapter';
+import { NoteOpenFacade } from './application/facades/note-open.facade';
 import { TranscriptImportPort } from './core/ports/transcript-import.port';
 import { TauriTranscriptImportAdapter } from './infrastructure/tauri/tauri-transcript-import.adapter';
 import { TranscriptImportFacade } from './application/facades/transcript-import.facade';
@@ -149,6 +152,7 @@ export function provideMeetings(): EnvironmentProviders {
     { provide: MeetingNotesPort, useClass: TauriMeetingNotesAdapter },
     { provide: MeetingTagsPort, useClass: TauriMeetingTagsAdapter },
     { provide: TranscriptImportPort, useClass: TauriTranscriptImportAdapter },
+    { provide: NoteOpenPort, useClass: TauriNoteOpenAdapter },
     { provide: ExternalSummariesPort, useClass: TauriExternalSummariesAdapter },
     { provide: CombinedReportPort, useClass: TauriCombinedReportAdapter },
     { provide: AudioPurgePort, useClass: TauriAudioPurgeAdapter },
@@ -218,6 +222,7 @@ export function provideMeetings(): EnvironmentProviders {
     MeetingTagsFacade,
     NewMeetingFacade,
     TranscriptImportFacade,
+    NoteOpenFacade,
     ExternalSummariesFacade,
     SummaryResumeFacade,
     CombinedReportFacade,
