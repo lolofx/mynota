@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use myna_llm::{list_templates, LlmError, RenderContext, SummaryInstructions, Template};
 
-const BUILTIN_TEMPLATE_NAMES: [&str; 4] =
-    ["action-items", "decisions", "key-points", "meeting-notes"];
+const BUILTIN_TEMPLATE_NAMES: [&str; 5] =
+    ["action-items", "decisions", "divergences", "key-points", "meeting-notes"];
 
 /// Resolve the repo-root `templates/` directory from this crate's manifest
 /// dir (`crates/myna-llm` -> repo root -> `templates`).
@@ -28,7 +28,7 @@ fn has_leftover_placeholder(text: &str) -> bool {
 }
 
 #[test]
-fn list_templates_returns_the_four_builtins_sorted_and_excludes_schema() {
+fn list_templates_returns_the_builtins_sorted_and_excludes_schema() {
     // Arrange
     let dir = templates_dir();
 
@@ -362,9 +362,10 @@ fn load_rejects_a_template_with_an_empty_emoji() {
 fn every_builtin_template_carries_its_expected_label_and_emoji() {
     // Arrange
     let dir = templates_dir();
-    let expected: [(&str, &str, &str); 4] = [
+    let expected: [(&str, &str, &str); 5] = [
         ("action-items", "Action Items", "✅"),
         ("decisions", "Decisions", "⚖️"),
+        ("divergences", "Divergences", "🔀"),
         ("key-points", "Key Points", "🔑"),
         ("meeting-notes", "Minutes", "📝"),
     ];
