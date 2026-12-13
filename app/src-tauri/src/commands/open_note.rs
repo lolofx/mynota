@@ -19,7 +19,7 @@ use crate::ingest;
 use crate::note_adopt::{self, NoteError};
 use crate::paths;
 use crate::state::AppState;
-use crate::store::MeetingStore;
+use crate::store::{FolderStore, MeetingStore};
 use crate::tree_sync;
 
 /// Largest note read, in bytes.
@@ -37,7 +37,7 @@ pub async fn open_note(app: AppHandle, path: String) -> Result<MeetingDto, AppEr
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let store = state.store.as_ref();
-        let root = paths::data_root()?;
+        let root = paths::data_root().map_err(|err| AppError::Path(err.to_string()))?;
         let Some(folder) = auto_export::load(&root).folder else {
             return Err(failure("NOTE_NO_EXPORT_FOLDER"));
         };
