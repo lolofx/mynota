@@ -20,7 +20,10 @@
 # -Bundles: which installers to build. Defaults to both; a pre-release version
 # such as 0.7.0-beta.1 cannot be packaged as an MSI (WiX needs numeric
 # pre-release identifiers), so beta builds pass -Bundles nsis.
-param([string]$Bundles = 'nsis,msi')
+# -ConfigOverride: a JSON file merged over tauri.conf.json (tauri build
+# --config). The per-PR test build uses it to set its own version and to turn
+# createUpdaterArtifacts off, so it needs no updater key and ships no .sig.
+param([string]$Bundles = 'nsis,msi', [string]$ConfigOverride = '')
 
 $ErrorActionPreference = 'Stop'
 
@@ -70,7 +73,18 @@ if (-not (Test-Path $modelsDir)) {
 
 # --- 2. Verify updater signing key is configured ------------------------
 $tauriConf = Get-Content (Join-Path $RepoRoot 'app\src-tauri\tauri.conf.json') -Raw
-if ($tauriConf -match '"createUpdaterArtifacts"\s*:\s*true') {
+$updaterArtifacts = $tauriConf -match '"createUpdaterArtifacts"\s*:\s*true'
+$configArgs = @()
+if ($ConfigOverride) {
+  $ConfigOverride = (Resolve-Path $ConfigOverride).Path
+  $override = Get-Content $ConfigOverride -Raw | ConvertFrom-Json
+  if ($override.bundle -and ($null -ne $override.bundle.createUpdaterArtifacts)) {
+    $updaterArtifacts = [bool]$override.bundle.createUpdaterArtifacts
+  }
+  $configArgs = @('--config', $ConfigOverride)
+  Log "Config override: $ConfigOverride (updater artifacts: $updaterArtifacts)"
+}
+if ($updaterArtifacts) {
   if (-not (Test-Path 'env:TAURI_SIGNING_PRIVATE_KEY')) {
     Fail 'createUpdaterArtifacts is true in tauri.conf.json but TAURI_SIGNING_PRIVATE_KEY is not set — the updater artifact would ship unsigned. See docs/releasing-macos.md.'
   }
@@ -103,7 +117,7 @@ Get-ChildItem (Join-Path $RepoRoot 'target\release\build') -Directory -Filter 'l
 Log "Building (tauri build --bundles $Bundles)"
 Push-Location $RepoRoot
 try {
-  npx tauri build --bundles $Bundles --ci
+  npx tauri build --bundles $Bundles --ci @configArgs
   if ($LASTEXITCODE -ne 0) { Fail "tauri build exited with code $LASTEXITCODE" }
 } finally {
   Pop-Location
@@ -159,14 +173,18 @@ if ($signed) {
 
 # --- 5. Verify the updater artifacts --------------------------------------
 $sigs = @()
-foreach ($dir in @($NsisDir, $MsiDir)) {
-  if (Test-Path $dir) { $sigs += Get-ChildItem $dir -Filter '*.sig' -File -ErrorAction SilentlyContinue }
+if ($updaterArtifacts) {
+  foreach ($dir in @($NsisDir, $MsiDir)) {
+    if (Test-Path $dir) { $sigs += Get-ChildItem $dir -Filter '*.sig' -File -ErrorAction SilentlyContinue }
+  }
+  if ($sigs.Count -eq 0) { Fail 'No .sig updater signatures found under target/release/bundle — was createUpdaterArtifacts true and did tauri build succeed?' }
+  foreach ($sig in $sigs) {
+    if ($sig.Length -eq 0) { Fail "$($sig.FullName) exists but is empty" }
+  }
+  Log "Updater signatures present: $($sigs.Count)"
+} else {
+  Log 'Updater artifacts disabled: no .sig expected.'
 }
-if ($sigs.Count -eq 0) { Fail 'No .sig updater signatures found under target/release/bundle — was createUpdaterArtifacts true and did tauri build succeed?' }
-foreach ($sig in $sigs) {
-  if ($sig.Length -eq 0) { Fail "$($sig.FullName) exists but is empty" }
-}
-Log "Updater signatures present: $($sigs.Count)"
 
 # --- 6. Summary ------------------------------------------------------------
 Log 'Release summary'
