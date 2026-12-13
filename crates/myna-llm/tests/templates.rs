@@ -6,8 +6,13 @@ use std::path::{Path, PathBuf};
 
 use myna_llm::{list_templates, LlmError, RenderContext, SummaryInstructions, Template};
 
-const BUILTIN_TEMPLATE_NAMES: [&str; 5] =
-    ["action-items", "decisions", "divergences", "key-points", "meeting-notes"];
+const BUILTIN_TEMPLATE_NAMES: [&str; 5] = [
+    "action-items",
+    "decisions",
+    "divergences",
+    "key-points",
+    "meeting-notes",
+];
 
 /// Resolve the repo-root `templates/` directory from this crate's manifest
 /// dir (`crates/myna-llm` -> repo root -> `templates`).
