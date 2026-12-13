@@ -512,7 +512,7 @@ mod tests {
         let mut t = Transcript {
             segments: vec![seg(1.0, "x x x x", Speaker::me())],
         };
-        t.segments[0].suspect_reasons = vec![myna_stt::suspect::SuspectReason::RepetitionLoop];
+        t.segments[0].suspect_reasons = vec![myna_stt::SuspectReason::RepetitionLoop];
         let out = sync_transcript(&t, &BTreeMap::new(), &[line(1, Some("Me"), "ok")]);
         assert!(out.transcript.segments[0].suspect_reasons.is_empty());
     }
