@@ -1,0 +1,70 @@
+name: Beta per PR
+
+# A test installer for every pull request, whatever its base branch, so a
+# change can be tried before it is merged. Builds through windows-ci.yml
+# (job `beta`) and uploads the installer as a workflow artifact. Nothing is
+# published: no release, no tag, no update manifest, no secret.
+#
+# A pull request only runs this file when its merge ref contains it, so a PR
+# stacked on a branch older than this workflow is built on demand:
+#   gh workflow run beta-pr.yml -R <owner>/mynota -f pr=<number>
+# Real releases stay on tags: beta-windows.yml (v*-beta*) and release.yml.
+
+on:
+  pull_request:
+    # `edited` only to rebuild when the base branch changes (see the `if`).
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to build
+        required: true
+        type: number
+      tests:
+        description: Also run the Windows rust and app test jobs
+        type: boolean
+        default: false
+
+# Read only. Pull requests from forks get no secret either way (pull_request,
+# never pull_request_target).
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  resolve:
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || github.event.action != 'edited'
+      || github.event.changes.base
+    runs-on: ubuntu-latest
+    outputs:
+      pr: ${{ steps.pr.outputs.pr }}
+      sha: ${{ steps.pr.outputs.sha }}
+    steps:
+      - name: Pull request and head commit
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$PR" in ''|*[!0-9]*) echo "::error::bad pr '$PR'"; exit 1;; esac
+          if [ -z "$SHA" ]; then
+            SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          fi
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "PR #$PR at $SHA"
+
+  build:
+    needs: resolve
+    # One build per pull request: a newer push cancels the older build.
+    concurrency:
+      group: beta-pr-${{ needs.resolve.outputs.pr }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/windows-ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
+      pr: ${{ needs.resolve.outputs.pr }}
+      tests: ${{ inputs.tests || false }}
