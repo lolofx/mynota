@@ -16,7 +16,7 @@ export abstract class FileDialogPort {
    * Maps onto the native OS directory picker (the dialog plugin's open
    * entry with directory selection enabled). Returns the chosen absolute
    * directory path, or `null` when the user cancels — never throws for a
-   * cancellation.
+   * cancellation. `startInMynotaFolder` opens the picker on `~/mynota`.
    */
-  abstract selectDirectory(): Promise<string | null>;
+  abstract selectDirectory(options?: { readonly startInMynotaFolder?: boolean }): Promise<string | null>;
 }

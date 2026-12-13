@@ -28,6 +28,7 @@ const KNOWN_ERROR_CODES: readonly MeetingsErrorCode[] = [
   'BUSY',
   'MODELS_MISSING',
   'PATH',
+  'STORAGE_OUT_OF_SCOPE',
   'UPDATER',
 ];
 
