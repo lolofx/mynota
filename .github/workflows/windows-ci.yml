@@ -234,9 +234,22 @@ jobs:
           "label=$label" >> $env:GITHUB_OUTPUT
           Write-Host "Beta $label"
 
+      # The PR tree may predate -ConfigOverride (stacked branches): use the
+      # build script from the commit that holds this workflow instead.
+      - name: Checkout the build script of this workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: ci-tools
+          sparse-checkout: scripts/release-windows.ps1
+          sparse-checkout-cone-mode: false
+
       - name: Build the NSIS installer (no updater key)
         shell: pwsh
-        run: ./scripts/release-windows.ps1 -Bundles nsis -ConfigOverride "${{ steps.version.outputs.conf }}"
+        run: |
+          Copy-Item ci-tools/scripts/release-windows.ps1 scripts/release-windows.ps1 -Force
+          Remove-Item ci-tools -Recurse -Force
+          ./scripts/release-windows.ps1 -Bundles nsis -ConfigOverride "${{ steps.version.outputs.conf }}"
 
       - name: Name the installer after the beta
         shell: pwsh
