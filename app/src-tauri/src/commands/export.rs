@@ -21,7 +21,7 @@ use crate::md_sync::speaker_display_name;
 use crate::paths;
 use crate::state::AppState;
 use crate::store::MeetingStore;
-use crate::transcript_import::{decode_entities, is_unresolved_speaker};
+use crate::transcript_import::is_unresolved_speaker;
 
 /// Export output format requested by the UI.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -489,9 +489,8 @@ fn render_markdown(
         .iter()
         .flat_map(|t| t.lines.iter().filter_map(|l| l.speaker.as_deref()))
     {
-        let name = decode_entities(name);
-        if !is_unresolved_speaker(&name) && !speakers.contains(&name) {
-            speakers.push(name);
+        if !is_unresolved_speaker(name) && !speakers.iter().any(|s| s == name) {
+            speakers.push(name.to_string());
         }
     }
 
@@ -559,8 +558,8 @@ fn render_markdown(
                     .iter()
                     .map(|l| md_format::Line {
                         start_sec: l.start_sec,
-                        speaker: l.speaker.as_deref().map(decode_entities),
-                        text: decode_entities(&l.text),
+                        speaker: l.speaker.clone(),
+                        text: l.text.clone(),
                     })
                     .collect();
                 (t.source.clone(), lines)
@@ -686,9 +685,9 @@ mod tests {
         vec![ImportedTranscript {
             source: "teams".into(),
             lines: vec![
-                line(3, "Andr&#233;", "Caf&#233;"),
+                line(3, "André", "Café &#233;"),
                 line(61, "@1", "Oui."),
-                line(3606, "Andr&#233;", "Fin."),
+                line(3606, "André", "Fin."),
             ],
         }]
     }
@@ -697,7 +696,8 @@ mod tests {
     fn an_imported_transcript_has_decoded_text_listed_people_and_a_duration() {
         let md = render_markdown(&Meeting::new("Teams"), &[], &[], &teams_import(), "");
 
-        assert!(!md.contains("&#233;"), "{md}");
+        // Entities are decoded once, at import: the export writes text as stored.
+        assert!(md.contains("Café &#233;"), "{md}");
         assert!(md.contains("speakers:\n  - André\n"), "{md}");
         assert!(!md.contains("  - @1"), "{md}");
         assert!(md.contains("\nduration: 01:00:06\n"), "{md}");

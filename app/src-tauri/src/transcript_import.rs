@@ -334,6 +334,17 @@ mod tests {
     }
 
     #[test]
+    fn an_escaped_entity_is_decoded_once_in_vtt_and_text() {
+        let vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v A&amp;#233;>Tapez &amp;#233; &amp; &#233;</v>\n";
+        assert_eq!(
+            parse(vtt).unwrap(),
+            vec![cue(1, Some("A&#233;"), "Tapez &#233; & é")]
+        );
+        let txt = "[00:00:05] Z: &amp;#233; &#233;";
+        assert_eq!(parse(txt).unwrap(), vec![cue(5, Some("Z"), "&#233; é")]);
+    }
+
+    #[test]
     fn unresolved_speaker_placeholders_are_recognised() {
         assert!(is_unresolved_speaker("@1"));
         assert!(is_unresolved_speaker(" @12 "));
