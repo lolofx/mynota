@@ -66,6 +66,11 @@ Every template file matches `schema.json` (JSON Schema draft 2020-12):
   refuses it past a single pass (the summary server or the external request
   take it). Block `summary:divergences` in the exported file.
 
+The four summary templates share one paragraph of reading rules (named
+speakers, uncertain proper names flagged `(à vérifier)`, the user's notes
+as a hint only), `myna_llm::READING_RULES`; keep it verbatim (a test checks
+it). A combined report states it once.
+
 `diarize-judge.json` is an internal diarization judge, not a summary
 template; discovery skips it.
 
