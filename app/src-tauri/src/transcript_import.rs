@@ -53,8 +53,64 @@ fn clock_seconds(raw: &str) -> Option<u32> {
     Some(total)
 }
 
+/// Decodes the HTML entities a transcript export may carry: numeric
+/// (`&#233;`, `&#xE9;`) and the usual named ones (`&amp;`, `&quot;`...). An
+/// unknown or malformed entity is left as written. One pass: `&amp;#233;`
+/// becomes `&#233;`, not `é`.
+pub fn decode_entities(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let decoded = tail
+            .find(';')
+            .filter(|end| *end <= 10)
+            .and_then(|end| entity(&tail[1..end]).map(|c| (c, end + 1)));
+        match decoded {
+            Some((c, len)) => {
+                out.push(c);
+                rest = &tail[len..];
+            }
+            None => {
+                out.push('&');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn entity(name: &str) -> Option<char> {
+    if let Some(num) = name.strip_prefix('#') {
+        let code = match num.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+            None => num.parse::<u32>().ok()?,
+        };
+        return char::from_u32(code).filter(|c| *c != '\0');
+    }
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some(' '),
+        _ => None,
+    }
+}
+
+/// Whether `name` is a placeholder for a speaker the export could not name
+/// (`@1`, `@12`): it is kept in the transcript but never listed as a person.
+pub fn is_unresolved_speaker(name: &str) -> bool {
+    name.trim()
+        .strip_prefix('@')
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// Removes WebVTT inline tags (`<v Name>`, `</v>`, `<c.x>`, `<00:00:01.000>`)
-/// and decodes the three entities the format defines.
+/// and decodes the entities (A4).
 fn strip_tags(raw: &str) -> String {
     let mut out = String::new();
     let mut in_tag = false;
@@ -66,10 +122,7 @@ fn strip_tags(raw: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&nbsp;", " ")
+    decode_entities(&out)
 }
 
 /// Speaker named by a `<v Name>` voice tag at the start of a cue line.
@@ -204,6 +257,10 @@ pub fn parse_txt(text: &str) -> Vec<Cue> {
         }
     }
     flush(&mut open, &mut cues);
+    for cue in &mut cues {
+        cue.text = decode_entities(&cue.text);
+        cue.speaker = cue.speaker.as_deref().map(decode_entities);
+    }
     cues
 }
 
@@ -250,6 +307,39 @@ mod tests {
                 cue(10, Some("Bob"), "Oui & merci."),
             ]
         );
+    }
+
+    #[test]
+    fn entities_are_decoded_once_numeric_and_named() {
+        assert_eq!(
+            decode_entities("Th&#233;o &amp; L&#xE9;a &quot;ok&quot;"),
+            "Théo & Léa \"ok\""
+        );
+        assert_eq!(decode_entities("&amp;#233;"), "&#233;");
+        assert_eq!(
+            decode_entities("AT&T, 5 & 6, &inconnu; &#99999999;"),
+            "AT&T, 5 & 6, &inconnu; &#99999999;"
+        );
+    }
+
+    #[test]
+    fn vtt_and_text_imports_decode_names_and_text() {
+        let vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Andr&#233; P&#233;tillant>Caf&#233; &#233;co</v>\n";
+        assert_eq!(
+            parse(vtt).unwrap(),
+            vec![cue(1, Some("André Pétillant"), "Café éco")]
+        );
+        let txt = "[00:00:05] Z&#233;lie: &#171; ok &#187;";
+        assert_eq!(parse(txt).unwrap(), vec![cue(5, Some("Zélie"), "« ok »")]);
+    }
+
+    #[test]
+    fn unresolved_speaker_placeholders_are_recognised() {
+        assert!(is_unresolved_speaker("@1"));
+        assert!(is_unresolved_speaker(" @12 "));
+        assert!(!is_unresolved_speaker("@"));
+        assert!(!is_unresolved_speaker("@alice"));
+        assert!(!is_unresolved_speaker("Alice"));
     }
 
     #[test]
