@@ -1,0 +1,16 @@
+@if (available) {
+  <section class="summary-labels" [attr.aria-label]="'settings.summaryLabels.title' | transloco">
+    <h3>{{ 'settings.summaryLabels.title' | transloco }}</h3>
+    <p class="helper">{{ 'settings.summaryLabels.helper' | transloco }}</p>
+    <label class="field">
+      <span>{{ 'settings.summaryLabels.label' | transloco }}</span>
+      <select class="labels-language" (change)="onChange($event)">
+        <option value="fr" [selected]="code() === 'fr'">{{ 'settings.summaryLabels.fr' | transloco }}</option>
+        <option value="en" [selected]="code() === 'en'">{{ 'settings.summaryLabels.en' | transloco }}</option>
+      </select>
+    </label>
+    @if (message(); as m) {
+      <p class="message" [class.error]="m.kind === 'error'" [attr.role]="m.kind === 'error' ? 'alert' : 'status'">{{ m.text }}</p>
+    }
+  </section>
+}
