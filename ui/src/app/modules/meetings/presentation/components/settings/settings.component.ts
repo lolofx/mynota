@@ -11,6 +11,7 @@ import type { SummaryLanguage } from '../../../core/models/summary-language.mode
 import type { UpdateCheck, UpdateConsent } from '../../../core/models/update.model';
 import { AudioPurgeSettingsComponent } from '../audio-purge-settings/audio-purge-settings.component';
 import { VocabularySettingsComponent } from '../vocabulary-settings/vocabulary-settings.component';
+import { SummaryLabelsSettingsComponent } from '../summary-labels-settings/summary-labels-settings.component';
 import { SummaryServerSettingsComponent } from '../summary-server-settings/summary-server-settings.component';
 
 /**
@@ -31,7 +32,7 @@ export interface SkillOption {
 
 @Component({
   selector: 'app-settings',
-  imports: [TranslocoPipe, SummaryServerSettingsComponent, AudioPurgeSettingsComponent, VocabularySettingsComponent],
+  imports: [TranslocoPipe, SummaryLabelsSettingsComponent, SummaryServerSettingsComponent, AudioPurgeSettingsComponent, VocabularySettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.scss',

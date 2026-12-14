@@ -14,8 +14,8 @@ use crate::combined_report::{
 };
 use crate::commands::summary::{
     build_multi_source_context, emit_done, guard_divergences, infer_markdown,
-    load_general_guidelines, load_template, parse_meeting_id, resolve_instructions,
-    SummarizerReleaseGuard,
+    load_general_guidelines, load_label_language, load_template, parse_meeting_id,
+    resolve_instructions, SummarizerReleaseGuard,
 };
 use crate::domain::{Meeting, MeetingId, Summary, SummaryRef};
 use crate::dto::{CombinedResultDto, SummarizeInstructionsDto, SummaryDto};
@@ -142,6 +142,7 @@ fn run_combined(
         &meeting,
         language_label,
         instructions_for(instructions.as_ref())?,
+        load_label_language()?,
     )?;
     guard_divergences(names, sources)?;
     let single_pass = crate::summary_input::wants_divergences(names);
@@ -180,6 +181,7 @@ pub async fn build_external_prompt(
             &meeting,
             language_label,
             instructions_for(instructions.as_ref())?,
+            load_label_language()?,
         )?;
         guard_divergences(&templates, sources)?;
         Ok(external_request(&template.render(&ctx)))

@@ -7,6 +7,9 @@ import type { NoArgs } from './commands';
 export interface HubCommandSignatures {
   /** Sets the dedicated folder (inside the export folder) whose notes without `mynota_id` are adopted; `null` adopts nothing. */
   readonly set_adopt_folder: { args: { readonly folder: string | null }; result: void };
+  /** Language of the fixed prompt labels: `fr` (default) or `en`. */
+  readonly get_label_language: { args: NoArgs; result: string };
+  readonly set_label_language: { args: { readonly code: string }; result: void };
   /** A meeting without audio, its exported file created at once (P5). */
   readonly create_meeting: {
     args: {
