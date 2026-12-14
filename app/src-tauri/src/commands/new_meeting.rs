@@ -19,7 +19,7 @@ use crate::store::MeetingStore;
 const MAX_TAGS: usize = crate::commands::tags::MAX_TAGS;
 
 /// Creates a meeting with no audio and no transcript, files it in `folder_id`
-/// (category or series), and exports its file immediately when an export
+/// (category), and exports its file immediately when an export
 /// folder is set. `title` empty: a timestamp title.
 #[tauri::command]
 pub async fn create_meeting(

@@ -166,8 +166,8 @@ pub fn export_to_folder(
 
 /// Body of [`export_to_folder`], with [`EXPORT_LOCK`] held. When the file sits
 /// in another folder than the meeting says (the knowledge base moved it), the
-/// location is updated and the file written once more so its `category` and
-/// `series` keys follow.
+/// location is updated and the file written once more so its `category`
+/// key follows.
 fn export_locked(
     store: &dyn MeetingStore,
     id: MeetingId,
@@ -180,8 +180,7 @@ fn export_locked(
         eprintln!("myna-app: reading the export before writing failed: {err}");
     }
     let (meeting, markdown) = render_contract(store, id)?;
-    let target = classement::Location::new(meeting.category.as_deref(), meeting.series.as_deref())
-        .file(&file_name(&meeting));
+    let target = classement::Location::new(meeting.category.as_deref()).file(&file_name(&meeting));
     if meeting.export_path.is_none() {
         classement::check_length(folder, &target).map_err(AppError::Path)?;
     }
@@ -195,14 +194,14 @@ fn export_locked(
     )?;
     let moved = meeting.export_path.as_deref() != Some(outcome.relative.as_str());
     let located = classement::location_of(&outcome.relative);
-    let relocated = located.category != meeting.category || located.series != meeting.series;
+    let relocated = located.category != meeting.category;
     if moved || relocated || meeting.export_base != outcome.base {
         store.save(
             &store
                 .get(id)?
                 .with_export_path(Some(outcome.relative.clone()))
                 .with_export_base(outcome.base)
-                .with_location(located.category, located.series),
+                .with_location(located.category),
         )?;
     }
     if relocated && again {

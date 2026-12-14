@@ -81,7 +81,7 @@ pub async fn open_note(app: AppHandle, path: String) -> Result<MeetingDto, AppEr
                 .and_then(|all| tree_sync::folder_at(&all, &location));
             let meeting = store
                 .create(&title)?
-                .with_location(location.category, location.series)
+                .with_location(location.category)
                 .with_folder(folder_id)
                 .with_export_path(Some(relative.clone()));
             store.save(&meeting)?;

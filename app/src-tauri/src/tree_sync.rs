@@ -1,7 +1,8 @@
 //! The folders of the sidebar follow the export folder tree (P4, ADR 0025).
 //!
-//! A folder is a category (no parent) or a series (its parent is a category);
-//! its directory is `<root>/<category>[/<series>]`. The disk is the truth: a
+//! One level only: a folder is a category, its directory is
+//! `<root>/<category>`. A folder stored with a parent (the old two-level
+//! layout) stands for its parent's category and is dropped by [`sync`]. The disk is the truth: a
 //! directory the knowledge base created becomes a folder at the next
 //! [`sync`], a file it moved changes its meeting's folder (the meeting is
 //! found by `mynota_id`, see [`crate::export_link`]).
@@ -25,14 +26,14 @@ fn store_err(message: impl Into<String>) -> AppError {
     AppError::Store(message.into())
 }
 
-/// The location a folder stands for.
+/// The location a folder stands for (a legacy sub-folder: its parent's).
 pub fn location_of_folder(folders: &[Folder], id: FolderId) -> Option<Location> {
     let folder = folders.iter().find(|f| f.id == id)?;
     match folder.parent_id {
-        None => Some(Location::new(Some(&folder.name), None)),
+        None => Some(Location::new(Some(&folder.name))),
         Some(parent) => {
             let parent = folders.iter().find(|f| f.id == parent)?;
-            Some(Location::new(Some(&parent.name), Some(&folder.name)))
+            Some(Location::new(Some(&parent.name)))
         }
     }
 }
@@ -40,16 +41,10 @@ pub fn location_of_folder(folders: &[Folder], id: FolderId) -> Option<Location> 
 /// The folder standing for `location`, `None` at the root.
 pub fn folder_at(folders: &[Folder], location: &Location) -> Option<FolderId> {
     let category = location.category.as_deref()?;
-    let category = folders
+    folders
         .iter()
-        .find(|f| f.parent_id.is_none() && same_name(&f.name, category))?;
-    match location.series.as_deref() {
-        None => Some(category.id),
-        Some(series) => folders
-            .iter()
-            .find(|f| f.parent_id == Some(category.id) && same_name(&f.name, series))
-            .map(|f| f.id),
-    }
+        .find(|f| f.parent_id.is_none() && same_name(&f.name, category))
+        .map(|f| f.id)
 }
 
 /// Creates the folder entries of `location` that are missing.
@@ -61,19 +56,8 @@ fn ensure_folders(
     let Some(category) = location.category.as_deref() else {
         return Ok(());
     };
-    let category_id = match folder_at(all, &Location::new(Some(category), None)) {
-        Some(id) => id,
-        None => {
-            let created = folders.create_in(category, None)?;
-            let id = created.id;
-            all.push(created);
-            id
-        }
-    };
-    if let Some(series) = location.series.as_deref() {
-        if folder_at(all, &Location::new(Some(category), Some(series))).is_none() {
-            all.push(folders.create_in(series, Some(category_id))?);
-        }
+    if folder_at(all, &Location::new(Some(category))).is_none() {
+        all.push(folders.create_in(category, None)?);
     }
     Ok(())
 }
@@ -96,7 +80,7 @@ pub fn sync(
                 .folder_id
                 .and_then(|id| location_of_folder(&all, id))
             {
-                let updated = meeting.with_location(location.category, location.series);
+                let updated = meeting.with_location(location.category);
                 meetings.save(&updated)?;
             }
         } else if meeting.category.is_none()
@@ -120,17 +104,9 @@ pub fn sync(
 
     if let Some(root) = root.filter(|r| r.is_dir()) {
         let safe = |name: &str| classement::sanitize_segment(name).as_deref() == Some(name);
-        for (category, series) in classement::scan_tree(root) {
-            if !safe(&category) {
-                continue;
-            }
-            ensure_folders(folders, &mut all, &Location::new(Some(&category), None))?;
-            for name in series.into_iter().filter(|n| safe(n)) {
-                ensure_folders(
-                    folders,
-                    &mut all,
-                    &Location::new(Some(&category), Some(&name)),
-                )?;
+        for category in classement::scan_tree(root) {
+            if safe(&category) {
+                ensure_folders(folders, &mut all, &Location::new(Some(&category)))?;
             }
         }
     }
@@ -138,21 +114,29 @@ pub fn sync(
     for meeting in &list {
         let location = match &meeting.export_path {
             Some(relative) => classement::location_of(relative),
-            None => Location::new(meeting.category.as_deref(), meeting.series.as_deref()),
+            None => Location::new(meeting.category.as_deref()),
         };
         ensure_folders(folders, &mut all, &location)?;
         let folder_id = folder_at(&all, &location);
-        if folder_id != meeting.folder_id
-            || location.category != meeting.category
-            || location.series != meeting.series
-        {
+        if folder_id != meeting.folder_id || location.category != meeting.category {
             // Read again: a save made since the listing must not be lost.
             let current = meetings.get(meeting.id)?;
             meetings.save(
                 &current
-                    .with_location(location.category, location.series)
+                    .with_location(location.category)
                     .with_folder(folder_id),
             )?;
+        }
+    }
+
+    // Old two-level layout: a sub-folder entry no meeting points to any more
+    // (they were filed in their category above) is forgotten. The directory
+    // stays on disk, untouched.
+    let list = meetings.list()?;
+    for folder in all.clone() {
+        if folder.parent_id.is_some() && !list.iter().any(|m| m.folder_id == Some(folder.id)) {
+            folders.delete(folder.id)?;
+            all.retain(|f| f.id != folder.id);
         }
     }
 
@@ -162,8 +146,7 @@ pub fn sync(
         for folder in all.clone() {
             let dir = location_of_folder(&all, folder.id).map(|l| l.dir());
             let gone = dir.is_some_and(|d| !d.is_empty() && !root.join(&d).is_dir());
-            let used = list.iter().any(|m| m.folder_id == Some(folder.id))
-                || all.iter().any(|f| f.parent_id == Some(folder.id));
+            let used = list.iter().any(|m| m.folder_id == Some(folder.id));
             if gone && !used {
                 folders.delete(folder.id)?;
                 all.retain(|f| f.id != folder.id);
@@ -209,7 +192,7 @@ fn move_file(root: &Path, relative: &str, location: &Location) -> Result<String,
 }
 
 /// Files meeting `id` under `location`: its file moves there, its link and
-/// its folder follow. The meeting's `category` and `series` are set even when
+/// its folder follow. The meeting's `category` is set even when
 /// there is no file yet (the first export puts it there).
 pub fn refile_meeting(
     meetings: &dyn MeetingStore,
@@ -224,7 +207,7 @@ pub fn refile_meeting(
         relative = Some(move_file(root, current, location)?);
     }
     let updated = meeting
-        .with_location(location.category.clone(), location.series.clone())
+        .with_location(location.category.clone())
         .with_folder(folder_at(folders, location))
         .with_export_path(relative);
     if updated != meeting {
@@ -250,49 +233,33 @@ pub fn set_meeting_folder(
     refile_meeting(meetings, &all, root, id, &location)
 }
 
-fn parent_of(all: &[Folder], parent: Option<FolderId>) -> Result<Option<&Folder>, AppError> {
-    match parent {
-        None => Ok(None),
-        Some(id) => {
-            let folder = all
-                .iter()
-                .find(|f| f.id == id)
-                .ok_or_else(|| AppError::NotFound(id.to_string()))?;
-            if folder.parent_id.is_some() {
-                return Err(store_err("a series cannot contain another folder"));
-            }
-            Ok(Some(folder))
-        }
-    }
-}
-
-/// Creates a category (`parent` is `None`) or a series, directory included.
+/// Creates a category, directory included. A `parent` is refused: there is
+/// one level of classification.
 pub fn create_folder(
     folders: &dyn FolderStore,
     root: Option<&Path>,
     name: &str,
     parent: Option<FolderId>,
 ) -> Result<Folder, AppError> {
+    if parent.is_some() {
+        return Err(store_err("a folder cannot contain another folder"));
+    }
     let name = classement::sanitize_segment(name)
         .ok_or_else(|| store_err("folder name must not be blank or reserved"))?;
     let all = folders.list()?;
-    let parent_folder = parent_of(&all, parent)?;
     if all
         .iter()
-        .any(|f| f.parent_id == parent && same_name(&f.name, &name))
+        .any(|f| f.parent_id.is_none() && same_name(&f.name, &name))
     {
         return Err(store_err("a folder with this name already exists"));
     }
     if let Some(root) = root {
-        let location = Location::new(
-            Some(parent_folder.map_or(name.as_str(), |p| p.name.as_str())),
-            parent_folder.map(|_| name.as_str()),
-        );
+        let location = Location::new(Some(&name));
         classement::check_length(root, &format!("{}/x.md", location.dir()))
             .map_err(AppError::Path)?;
         fs::create_dir_all(root.join(location.dir()))?;
     }
-    folders.create_in(&name, parent)
+    folders.create_in(&name, None)
 }
 
 /// Renames a folder and its directory; the meetings below follow.
@@ -340,9 +307,7 @@ pub fn rename_folder(
         }
     }
     for meeting in meetings.list()? {
-        let inside = meeting.category.as_deref() == old.category.as_deref()
-            && (old.series.is_none() || meeting.series.as_deref() == old.series.as_deref());
-        if !inside || old.category.is_none() {
+        if old.category.is_none() || meeting.category.as_deref() != old.category.as_deref() {
             continue;
         }
         let relative = meeting
@@ -350,14 +315,9 @@ pub fn rename_folder(
             .as_deref()
             .and_then(|r| classement::rebase(r, &old.dir(), &new.dir()))
             .or(meeting.export_path.clone());
-        let (category, series) = if old.series.is_none() {
-            (new.category.clone(), meeting.series.clone())
-        } else {
-            (meeting.category.clone(), new.series.clone())
-        };
         meetings.save(
             &meeting
-                .with_location(category, series)
+                .with_location(new.category.clone())
                 .with_export_path(relative),
         )?;
     }
@@ -365,7 +325,7 @@ pub fn rename_folder(
     Ok(updated)
 }
 
-/// Deletes an empty folder (no meeting, no sub-folder, an empty directory).
+/// Deletes an empty folder (no meeting, an empty directory).
 pub fn delete_folder(
     folders: &dyn FolderStore,
     meetings: &dyn MeetingStore,
@@ -375,11 +335,6 @@ pub fn delete_folder(
     let all = folders.list()?;
     let location =
         location_of_folder(&all, id).ok_or_else(|| AppError::NotFound(id.to_string()))?;
-    if all.iter().any(|f| f.parent_id == Some(id)) {
-        return Err(store_err(
-            "the folder still contains series: delete them first",
-        ));
-    }
     if meetings.list()?.iter().any(|m| m.folder_id == Some(id)) {
         return Err(store_err(
             "the folder is not empty: move its meetings first",

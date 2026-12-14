@@ -126,7 +126,7 @@ pub async fn start_recording(
 struct RecordingHints {
     language: Option<String>,
     speakers: Option<u8>,
-    /// Category or series chosen before recording (P4): the first export puts
+    /// Category chosen before recording (P4): the first export puts
     /// the file there.
     folder: Option<crate::domain::FolderId>,
     /// A meeting created earlier without audio (P5, `create_meeting`): the
@@ -134,7 +134,7 @@ struct RecordingHints {
     existing: Option<MeetingId>,
 }
 
-/// Files `meeting` in the category or series `folder` (P4), when it still
+/// Files `meeting` in the category `folder` (P4), when it still
 /// exists; otherwise returns it unchanged.
 pub(crate) fn place_in_folder(
     state: &AppState,
@@ -144,7 +144,7 @@ pub(crate) fn place_in_folder(
     let all = state.folders.list()?;
     Ok(match crate::tree_sync::location_of_folder(&all, folder) {
         Some(location) => meeting
-            .with_location(location.category, location.series)
+            .with_location(location.category)
             .with_folder(Some(folder)),
         None => meeting,
     })

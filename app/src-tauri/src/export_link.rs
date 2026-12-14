@@ -1632,15 +1632,43 @@ mod tests {
     }
 
     #[test]
-    fn category_and_series_follow_the_file_even_when_they_disappear() {
-        let first = with_front("category: Equipe\nseries: Point\n", "1");
+    fn category_follows_the_file_even_when_it_disappears() {
+        let first = with_front("category: Equipe\n", "1");
         let base = base_of(&first);
         let moved = merge(&first, &with_front("category: Client\n", "1"), &base).expect("merge");
         assert!(moved.text.contains("category: Client\n"), "{}", moved.text);
-        assert!(!moved.text.contains("series:"), "{}", moved.text);
+        let unclassified = merge(&first, &with_front("", "1"), &base).expect("merge");
+        assert!(
+            !unclassified.text.contains("category:"),
+            "{}",
+            unclassified.text
+        );
         let hand_edited = first.replace("category: Equipe", "category: Autre");
         let fixed = merge(&hand_edited, &first, &base).expect("merge");
         assert!(fixed.text.contains("category: Equipe\n"), "{}", fixed.text);
         assert!(fixed.modified.is_empty(), "{:?}", fixed.modified);
+    }
+
+    #[test]
+    fn an_old_series_key_and_a_different_category_lose_nothing_else() {
+        // A v2 file written before the single level: `series` is no longer
+        // owned, so its line stays where it is; `category` is recomputed from
+        // the folder; the rest of the file is byte for byte the same.
+        let old = with_front("category: Autre\nseries: Point\ncustom: kept\n", "1");
+        let fresh = with_front("category: Equipe\n", "1");
+        let merged = merge(&old, &fresh, &ExportBase::new()).expect("merge");
+        assert!(
+            merged.text.contains("category: Equipe\n"),
+            "{}",
+            merged.text
+        );
+        assert!(!merged.text.contains("category: Autre"), "{}", merged.text);
+        assert!(merged.text.contains("series: Point\n"), "{}", merged.text);
+        assert!(merged.text.contains("custom: kept\n"), "{}", merged.text);
+        assert_eq!(
+            merged.text.replace("category: Equipe", "category: Autre"),
+            old,
+            "only the category line changes"
+        );
     }
 }

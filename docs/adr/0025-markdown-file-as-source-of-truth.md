@@ -14,11 +14,11 @@ Mynota displays the meeting from its file and reads it again on opening, when th
 
 ### 2. Format 2
 
-Front matter (block-style lists, `sources`, `mynota_format: 2`, later `category` and `series`) then one marked block per section with a stable identifier: `summary:<model>`, `notes`, `pasted:<n>`, `transcript:<source>`. English titles. Order: summaries, notes, pasted summaries, transcripts. The full syntax is in [`docs/markdown-format.md`](../markdown-format.md), which is the reference given to the KB. The transcript line syntax is strict and read back: `[hh:mm:ss] Name: text`, a line without a timestamp continues the previous one.
+Front matter (block-style lists, `sources`, `mynota_format: 2`, later `category`) then one marked block per section with a stable identifier: `summary:<model>`, `notes`, `pasted:<n>`, `transcript:<source>`. English titles. Order: summaries, notes, pasted summaries, transcripts. The full syntax is in [`docs/markdown-format.md`](../markdown-format.md), which is the reference given to the KB. The transcript line syntax is strict and read back: `[hh:mm:ss] Name: text`, a line without a timestamp continues the previous one.
 
 ### 3. Who owns what
 
-Each zone (a block, a front matter key group) has an owner. The KB may change `title`, `date`, `tags`, `language`, `status` and write in blocks; Mynota computes `duration`, `speakers`, `sources` (and `category`, `series` from the folder); `mynota_id` and `mynota_format` are never modified. Any other key belongs to the KB.
+Each zone (a block, a front matter key group) has an owner. The KB may change `title`, `date`, `tags`, `language`, `status` and write in blocks; Mynota computes `duration`, `speakers`, `sources` (and `category` from the folder); `mynota_id` and `mynota_format` are never modified. Any other key belongs to the KB.
 
 ### 4. Never overwrite
 
@@ -30,7 +30,7 @@ A file without `mynota_format` is moved to format 2 when Mynota rewrites it, onl
 
 ### 6. Physical classification (implemented later)
 
-The export folder tree is the classification: `<root>/<category>/[<series>/]<file>.md`, two fixed levels, unclassified meetings at the root. `category` and `series` are computed from the location; reclassifying is moving the file, and Mynota follows it by `mynota_id`. The sidebar mirrors the tree.
+The export folder tree is the classification: `<root>/<category>/<file>.md`, one level (decision 2026-12-14, it was two: category and series), unclassified meetings at the root. `category` is computed from the location; reclassifying is moving the file, and Mynota follows it by `mynota_id`. The sidebar mirrors the tree.
 
 ## Consequences
 
@@ -47,4 +47,4 @@ The export folder tree is the classification: `<root>/<category>/[<series>/]<fil
 
 ## Addendum (P4): classification by the folder tree
 
-The first two levels of the export folder are the category and the series (`docs/markdown-format.md`). The sidebar folders are those directories: `tree_sync.rs` creates, renames, deletes (when empty) and files on the disk, and a listing brings the folders and each meeting's folder in step with the tree (a file the KB moved is found by `mynota_id`). `category`, `series` and `tags` are front matter keys written by Mynota (the first two calculated from the location, the third free and read back). The old flat folders become categories at the first listing. Path rules (forbidden characters, 60 characters per folder, 240 for a whole path) are in `classement.rs`.
+The first level of the export folder is the category (`docs/markdown-format.md`). The sidebar folders are those directories: `tree_sync.rs` creates, renames, deletes (when empty) and files on the disk, and a listing brings the folders and each meeting's folder in step with the tree (a file the KB moved is found by `mynota_id`). `category` and `tags` are front matter keys written by Mynota (the first calculated from the location, the second free and read back). Folders of the old two-level layout are folded into their category at the next listing (files untouched). The old flat folders become categories at the first listing. Path rules (forbidden characters, 60 characters per folder, 240 for a whole path) are in `classement.rs`.
