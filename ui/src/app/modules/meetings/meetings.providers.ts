@@ -19,6 +19,7 @@ import { ExternalSummariesPort } from './core/ports/external-summaries.port';
 import { MeetingNotesPort } from './core/ports/meeting-notes.port';
 import { StorageLocationPort } from './core/ports/storage-location.port';
 import { SummarizerPort } from './core/ports/summarizer.port';
+import { SummaryLabelsPort } from './core/ports/summary-labels.port';
 import { SummaryServerPort } from './core/ports/summary-server.port';
 import { TemplateRepositoryPort } from './core/ports/template-repository.port';
 import { TranscriberPort } from './core/ports/transcriber.port';
@@ -34,6 +35,7 @@ import { TauriMenuAdapter } from './infrastructure/tauri/tauri-menu.adapter';
 import { TauriModelsStatusAdapter } from './infrastructure/tauri/tauri-models-status.adapter';
 import { TauriRecorderAdapter } from './infrastructure/tauri/tauri-recorder.adapter';
 import { TauriSummarizerAdapter } from './infrastructure/tauri/tauri-summarizer.adapter';
+import { TauriSummaryLabelsAdapter } from './infrastructure/tauri/tauri-summary-labels.adapter';
 import { TauriSummaryServerAdapter } from './infrastructure/tauri/tauri-summary-server.adapter';
 import { TauriTemplateRepositoryAdapter } from './infrastructure/tauri/tauri-template-repository.adapter';
 import { TauriTranscriberAdapter } from './infrastructure/tauri/tauri-transcriber.adapter';
@@ -137,6 +139,7 @@ export function provideMeetings(): EnvironmentProviders {
     { provide: TranscriberPort, useClass: TauriTranscriberAdapter },
     { provide: SummarizerPort, useClass: TauriSummarizerAdapter },
     { provide: SummaryServerPort, useClass: TauriSummaryServerAdapter },
+    { provide: SummaryLabelsPort, useClass: TauriSummaryLabelsAdapter },
     { provide: MeetingRepositoryPort, useClass: TauriMeetingRepositoryAdapter },
     { provide: FolderRepositoryPort, useClass: TauriFolderRepositoryAdapter },
     { provide: TemplateRepositoryPort, useClass: TauriTemplateRepositoryAdapter },

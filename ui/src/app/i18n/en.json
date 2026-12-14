@@ -52,6 +52,14 @@
       "download": "Download {{size}}",
       "downloadFailed": "Download failed."
     },
+    "summaryLabels": {
+      "title": "Summary labels",
+      "helper": "Language of the fixed labels the summaries use (Settled / Pending, Reason, Owner, Due, (to verify)...). The rest of the instructions sent to the model stays in English, and the summary language is chosen separately.",
+      "label": "Labels language",
+      "fr": "Français",
+      "en": "English",
+      "saved": "Saved."
+    },
     "summaryServer": {
       "title": "Summary server (optional)",
       "helper": "Write summaries on an Ollama server of your own network instead of this PC. Only the text of the meeting is sent, never the audio, and only to an address on your private network.",

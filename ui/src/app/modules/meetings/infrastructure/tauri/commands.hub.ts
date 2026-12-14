@@ -5,6 +5,9 @@ import type { NoArgs } from './commands';
 
 /** Signatures of the meeting-hub commands (ADR 0022), split out of `commands.ts` to keep it under the `max-lines` cap. */
 export interface HubCommandSignatures {
+  /** Language of the fixed prompt labels: `fr` (default) or `en`. */
+  readonly get_label_language: { args: NoArgs; result: string };
+  readonly set_label_language: { args: { readonly code: string }; result: void };
   /** A meeting without audio, its exported file created at once (P5). */
   readonly create_meeting: {
     args: {

@@ -96,6 +96,19 @@ pub fn compose(audio: Option<&str>, imports: &[ImportedTranscript], notes: &str)
     SummaryInput { text, sources }
 }
 
+/// Length of the meeting for the prompt: the recorded duration, or the offset
+/// of the last imported line when that is longer (an import has no recording:
+/// its duration is 0).
+pub fn effective_duration_sec(recorded: f32, imports: &[ImportedTranscript]) -> f32 {
+    let last = imports
+        .iter()
+        .flat_map(|t| t.lines.iter())
+        .map(|l| l.start_sec)
+        .max()
+        .unwrap_or(0);
+    recorded.max(last as f32)
+}
+
 /// True when `names` ask for the comparison of sources.
 pub fn wants_divergences(names: &[String]) -> bool {
     names.iter().any(|n| n == DIVERGENCES_TEMPLATE)
@@ -181,6 +194,14 @@ mod tests {
     #[test]
     fn hour_offsets_show_hours() {
         assert_eq!(clock(3725), "1:02:05");
+    }
+
+    #[test]
+    fn an_import_without_recording_takes_its_last_timestamp_as_duration() {
+        let imports = [import("teams", None, "ok")];
+        assert_eq!(effective_duration_sec(0.0, &imports), 65.0);
+        assert_eq!(effective_duration_sec(120.0, &imports), 120.0);
+        assert_eq!(effective_duration_sec(0.0, &[]), 0.0);
     }
 
     #[test]

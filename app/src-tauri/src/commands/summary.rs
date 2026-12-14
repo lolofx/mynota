@@ -20,7 +20,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 use time::OffsetDateTime;
 
-use myna_llm::{resolve, RenderContext, SummaryInstructions, SummaryOptions, Template};
+use myna_llm::{resolve, LabelLanguage, RenderContext, SummaryInstructions, SummaryOptions, Template};
 
 use crate::commands::recording::lock_session;
 use crate::domain::{Meeting, MeetingId, Summary, SummaryRef};
@@ -229,6 +229,27 @@ pub fn set_summary_guidelines(_app: AppHandle, guidelines: String) -> Result<(),
     let mut prefs = summary_prefs::load(&root);
     prefs.guidelines = summary_prefs::normalize_guidelines(&guidelines);
     summary_prefs::save(&root, &prefs)
+}
+
+/// The language of the fixed prompt labels (`"fr"` by default, or `"en"`).
+#[tauri::command]
+pub fn get_label_language() -> Result<String, AppError> {
+    Ok(load_label_language()?.code().to_string())
+}
+
+/// Saves the language of the fixed prompt labels; anything but `"en"` is
+/// stored as French, the default.
+#[tauri::command]
+pub fn set_label_language(code: String) -> Result<(), AppError> {
+    let root = paths::data_root().map_err(|err| AppError::Path(err.to_string()))?;
+    let mut prefs = summary_prefs::load(&root);
+    prefs.labels = LabelLanguage::from_code(Some(&code));
+    summary_prefs::save(&root, &prefs)
+}
+
+pub(crate) fn load_label_language() -> Result<LabelLanguage, AppError> {
+    let root = paths::data_root().map_err(|err| AppError::Path(err.to_string()))?;
+    Ok(summary_prefs::load(&root).labels)
 }
 
 /// Combines the persisted general guidelines with a request's optional
@@ -505,6 +526,7 @@ fn summarize_and_persist(
         &meeting,
         language_label,
         resolved_instructions,
+        load_label_language()?,
     )?;
     let names = [template_name.to_string()];
     guard_divergences(&names, sources)?;
@@ -821,6 +843,7 @@ pub fn build_render_context(
         title: meeting.title.clone(),
         language: language_label.to_string(),
         instructions,
+        labels: LabelLanguage::default(),
     })
 }
 
@@ -833,6 +856,7 @@ pub fn build_multi_source_context(
     meeting: &Meeting,
     language_label: &str,
     instructions: Option<SummaryInstructions>,
+    labels: LabelLanguage,
 ) -> Result<(RenderContext, usize), AppError> {
     let audio = meeting
         .transcript
@@ -849,10 +873,14 @@ pub fn build_multi_source_context(
     }
     let ctx = RenderContext {
         transcript: input.text,
-        duration: format_duration(meeting.duration_sec),
+        duration: format_duration(crate::summary_input::effective_duration_sec(
+            meeting.duration_sec,
+            &imports,
+        )),
         title: meeting.title.clone(),
         language: language_label.to_string(),
         instructions,
+        labels,
     };
     Ok((ctx, input.sources))
 }

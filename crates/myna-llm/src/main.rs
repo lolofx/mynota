@@ -146,5 +146,6 @@ fn build_render_context(
         // The CLI exposes no instruction flags yet; user instructions are a
         // GUI (Phase 2) concern.
         instructions: None,
+        labels: Default::default(),
     })
 }
