@@ -727,15 +727,16 @@ fn merge_into(
     )))
 }
 
-/// The file of meeting `id` after it moved inside `folder`, preferring one
-/// that still carries the markers.
-fn find_moved(folder: &Path, id: &str) -> Option<String> {
+/// The file of meeting `id` inside `folder` (the knowledge base may have moved
+/// or renamed it): one that still carries the markers first, else any file that
+/// carries the id, so a note whose markers were lost is found, not duplicated.
+pub fn find_owned(folder: &Path, id: &str) -> Option<String> {
     let candidates: Vec<String> = scan(folder)
         .into_iter()
         .filter(|(owner, _)| owner == id)
         .map(|(_, relative)| relative)
         .collect();
-    pick_marked(folder, &candidates)
+    pick_marked(folder, &candidates).or_else(|| candidates.into_iter().next())
 }
 
 /// The first of `candidates` (relative paths) whose file carries the markers.
@@ -755,8 +756,10 @@ pub fn pick_marked(folder: &Path, candidates: &[String]) -> Option<String> {
 ///
 /// - A linked file that exists is merged zone by zone (see [`merge`]); without
 ///   markers the write is refused and the file is untouched.
-/// - A linked file that is gone is looked for by `mynota_id` in the folder
-///   (the knowledge base may have moved it) and followed there.
+/// - A linked file that is gone, or a meeting that was never linked, is looked
+///   for by `mynota_id` in the folder (the knowledge base may have moved or
+///   renamed it) and followed there; a file that lost its markers is found
+///   too, and the write is refused (no duplicate).
 /// - Otherwise a new file is created at `default_name`. A file already there
 ///   is merged only when it carries this meeting's id *and* the markers; any
 ///   other file is left alone and the export goes to a numbered name.
@@ -774,9 +777,10 @@ pub fn write_export(
         if resolve(folder, rel)?.is_file() {
             return merge_into(folder, rel, fresh, base);
         }
-        if let Some(moved) = find_moved(folder, id) {
-            return merge_into(folder, &moved, fresh, base);
-        }
+    }
+    // Moved, renamed, or never linked (another PC, a lost link): the id finds it.
+    if let Some(owned) = find_owned(folder, id) {
+        return merge_into(folder, &owned, fresh, base);
     }
 
     let (stem, ext) = match default_name.rsplit_once('.') {
@@ -801,7 +805,8 @@ pub fn write_export(
         }
         let existing = fs::read_to_string(&path).unwrap_or_default();
         let ours = front_matter_value(&existing, ID_KEY).as_deref() == Some(id);
-        if ours && has_markers(&existing) {
+        if ours {
+            // With or without markers: never a second file for the same meeting.
             return merge_into(folder, &name, fresh, base);
         }
     }
@@ -1003,7 +1008,7 @@ mod tests {
         assert_eq!(second, first);
         let files: Vec<_> = fs::read_dir(dir.path()).expect("dir").collect();
         assert_eq!(files.len(), 1);
-        assert!(read(&dir.path().join("d_old.md")).contains("title: New"));
+        assert!(read(&dir.path().join("d_old.md")).contains("\nb\n"));
     }
 
     #[test]
@@ -1169,17 +1174,59 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_our_id_but_no_markers_is_never_rewritten() {
+    fn a_file_with_our_id_but_no_markers_is_never_rewritten_nor_duplicated() {
         let dir = tempfile::tempdir().expect("tempdir");
         let kb =
             "---\ntitle: Point\nmynota_id: 1\n---\n# Note réécrite par la KB\nContenu précieux\n";
         fs::write(dir.path().join("d.md"), kb).expect("seed");
 
-        let rel =
-            export(dir.path(), None, "1", "d.md", &doc("1", "Point", "a", "")).expect("export");
+        let result = export(dir.path(), None, "1", "d.md", &doc("1", "Point", "a", ""));
 
+        assert!(matches!(result, Err(LinkError::MarkersMissing)));
         assert_eq!(read(&dir.path().join("d.md")), kb);
-        assert_eq!(rel, "d-2.md");
+        assert!(!dir.path().join("d-2.md").exists());
+    }
+
+    #[test]
+    fn an_unlinked_meeting_finds_its_file_by_id_wherever_the_kb_put_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(dir.path().join("series")).expect("mkdir");
+        fs::write(
+            dir.path().join("series/renamed-by-obsidian.md"),
+            doc("1", "Old", "a", ""),
+        )
+        .expect("seed");
+
+        let rel = export(dir.path(), None, "1", "d.md", &doc("1", "New", "b", "")).expect("export");
+
+        assert_eq!(rel, "series/renamed-by-obsidian.md");
+        assert!(!dir.path().join("d.md").exists());
+    }
+
+    #[test]
+    fn a_renamed_file_that_lost_its_markers_is_found_and_left_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let kb = "---\ntitle: T\nmynota_id: 1\n---\ncompte rendu\n";
+        fs::write(dir.path().join("elsewhere.md"), kb).expect("seed");
+
+        let result = export(dir.path(), Some("gone.md"), "1", "d.md", &doc("1", "T", "a", ""));
+
+        assert!(matches!(result, Err(LinkError::MarkersMissing)));
+        assert_eq!(read(&dir.path().join("elsewhere.md")), kb);
+        assert!(!dir.path().join("d.md").exists());
+    }
+
+    #[test]
+    fn a_summary_filled_in_the_kb_survives_an_export_without_fingerprint() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let kb = doc("1", "T", "a", "Compte rendu versé hors mynota");
+        fs::write(dir.path().join("n.md"), &kb).expect("seed");
+
+        let rel = export(dir.path(), None, "1", "d.md", &doc("1", "T", "a", "")).expect("export");
+
+        assert_eq!(rel, "n.md");
+        assert!(read(&dir.path().join("n.md")).contains("Compte rendu versé hors mynota"));
+        assert!(!dir.path().join("d-2.md").exists());
     }
 
     #[test]
@@ -1337,28 +1384,8 @@ mod tests {
         .expect("follow");
 
         assert_eq!(outcome.relative, "Clients/moved.md");
-        assert!(read(&dir.path().join("Clients/moved.md")).contains("title: New"));
+        assert!(read(&dir.path().join("Clients/moved.md")).contains("\nb\n"));
         assert!(!dir.path().join("d.md").exists());
-    }
-
-    #[test]
-    fn a_moved_file_that_lost_its_markers_is_not_followed_nor_touched() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        fs::create_dir_all(dir.path().join("Clients")).expect("mkdir");
-        let kb = "---\ntitle: T\nmynota_id: 1\n---\nrestructured\n";
-        fs::write(dir.path().join("Clients/moved.md"), kb).expect("kb");
-
-        let rel = export(
-            dir.path(),
-            Some("gone.md"),
-            "1",
-            "d.md",
-            &doc("1", "T", "a", ""),
-        )
-        .expect("export");
-
-        assert_eq!(rel, "d.md");
-        assert_eq!(read(&dir.path().join("Clients/moved.md")), kb);
     }
 
     #[test]

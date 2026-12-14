@@ -174,6 +174,10 @@ fn export_locked(
     folder: &Path,
     again: bool,
 ) -> Result<PathBuf, AppError> {
+    // A meeting whose file moved, was renamed or was never linked finds it by
+    // its id before anything is written: the link is stored even when the
+    // file lost its markers, so no second file is ever created (A12).
+    relink_to_owned_file(store, id, folder)?;
     // The file is the data: read what the knowledge base changed first, so
     // the write below starts from it (P3).
     if let Err(err) = crate::md_import::sync_locked(store, id, folder, false) {
@@ -209,6 +213,25 @@ fn export_locked(
         return export_locked(store, id, folder, false);
     }
     Ok(folder.join(outcome.relative))
+}
+
+/// Stores the link to the file that carries `id`'s `mynota_id` when the
+/// stored one is missing or gone. Nothing is written in any file.
+fn relink_to_owned_file(
+    store: &dyn MeetingStore,
+    id: MeetingId,
+    folder: &Path,
+) -> Result<(), AppError> {
+    let meeting = store.get(id)?;
+    if export_link::state(folder, meeting.export_path.as_deref()) == LinkState::Linked {
+        return Ok(());
+    }
+    if let Some(owned) = export_link::find_owned(folder, &id.to_string()) {
+        if meeting.export_path.as_deref() != Some(owned.as_str()) {
+            store.save(&meeting.with_export_path(Some(owned)))?;
+        }
+    }
+    Ok(())
 }
 
 /// What is wrong with the linked file, as the UI shows it.
