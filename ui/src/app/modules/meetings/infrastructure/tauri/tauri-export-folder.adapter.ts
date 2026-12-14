@@ -20,6 +20,15 @@ export class TauriExportFolderAdapter extends ExportFolderPort {
     await invokeCommand('set_export_folder', { folder });
   }
 
+  override async getAdoptFolder(): Promise<string | null> {
+    const prefs = await invokeCommand('get_export_prefs', {});
+    return prefs.adoptFolder ?? null;
+  }
+
+  override async setAdoptFolder(folder: string | null): Promise<void> {
+    await invokeCommand('set_adopt_folder', { folder });
+  }
+
   override async exportMeeting(meetingId: string): Promise<string> {
     return invokeCommand('export_meeting_to_folder', { meetingId });
   }

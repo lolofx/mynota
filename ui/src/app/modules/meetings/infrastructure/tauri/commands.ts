@@ -101,7 +101,7 @@ export const COMMAND_NAMES = [
   'start_initial_export',
   'initial_export_progress',
   'get_meeting_notes',
-  'set_meeting_notes', 'set_meeting_tags', 'create_meeting', 'import_transcript', 'list_imported_transcripts', 'open_note',
+  'set_meeting_notes', 'set_meeting_tags', 'create_meeting', 'import_transcript', 'list_imported_transcripts', 'open_note', 'set_adopt_folder',
   'append_meeting_note',
   'list_external_summaries',
   'add_external_summary',
@@ -375,7 +375,7 @@ export interface CommandSignatures extends HubCommandSignatures {
     result: StorageLocationResultDto;
   };
   /** Export settings; `folder` is `null` while exporting is off. */
-  readonly get_export_prefs: { args: NoArgs; result: { readonly folder: string | null; readonly initialExportDone?: boolean } };
+  readonly get_export_prefs: { args: NoArgs; result: { readonly folder: string | null; readonly initialExportDone?: boolean; readonly adoptFolder?: string | null } };
   /** Sets the export folder, or turns exporting off with `null`. */
   readonly set_export_folder: { args: { readonly folder: string | null }; result: void };
   /** Exports one meeting into the configured folder now; resolves with the file path. */

@@ -74,4 +74,37 @@ describe('SettingsComponent export folder', () => {
     failed.detectChanges();
     expect(text(failed, '.export-folder-error')).toContain('absolute path');
   });
+
+  it('offers the adoption folder only once an export folder is set, empty by default', () => {
+    const off = createFixture();
+    off.componentRef.setInput('exportFolder', null);
+    off.detectChanges();
+    expect(off.nativeElement.querySelector('.adopt-folder-value')).toBeNull();
+
+    const on = createFixture();
+    on.componentRef.setInput('exportFolder', '/notes');
+    on.componentRef.setInput('adoptFolder', null);
+    on.detectChanges();
+    expect(text(on, '.adopt-folder-value')).toContain('None');
+    expect(on.nativeElement.querySelector('.change-adopt-folder')).not.toBeNull();
+    expect(on.nativeElement.querySelector('.clear-adopt-folder')).toBeNull();
+  });
+
+  it('shows the adoption folder and emits its Choose… and Turn off requests', () => {
+    const fixture = createFixture();
+    fixture.componentRef.setInput('exportFolder', '/notes');
+    fixture.componentRef.setInput('adoptFolder', '/notes/Inbox');
+    fixture.detectChanges();
+    const browsed: void[] = [];
+    const cleared: void[] = [];
+    fixture.componentInstance.adoptFolderBrowseRequested.subscribe(() => browsed.push(undefined));
+    fixture.componentInstance.adoptFolderClearRequested.subscribe(() => cleared.push(undefined));
+
+    expect(text(fixture, '.adopt-folder-value')).toContain('/notes/Inbox');
+    fixture.nativeElement.querySelector('.change-adopt-folder').click();
+    fixture.nativeElement.querySelector('.clear-adopt-folder').click();
+
+    expect(browsed.length).toBe(1);
+    expect(cleared.length).toBe(1);
+  });
 });

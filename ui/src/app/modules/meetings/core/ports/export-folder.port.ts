@@ -43,6 +43,10 @@ export abstract class ExportFolderPort {
    * the stored setting is untouched on failure.
    */
   abstract set(folder: string | null): Promise<void>;
+  /** The dedicated folder whose notes without `mynota_id` are adopted as meetings, or `null` (default: adopts nothing). */
+  abstract getAdoptFolder(): Promise<string | null>;
+  /** Sets the adoption folder (an existing folder inside the export folder), or `null` to adopt nothing. Rejects when it is not usable. */
+  abstract setAdoptFolder(folder: string | null): Promise<void>;
   /** Exports one meeting into the folder now and resolves with the file path. */
   abstract exportMeeting(meetingId: string): Promise<string>;
   /** Whether the meeting's exported file is linked, missing or never exported. */
