@@ -22,7 +22,7 @@ series: Weekly                   # computed from the folder, absent for a one-of
 tags:
   - team
   - client-x
-language: fr                     # absent when not chosen
+language: fr                     # `auto` when no language was chosen
 speakers:                        # computed from the transcript lines
   - Me
   - Alice Martin

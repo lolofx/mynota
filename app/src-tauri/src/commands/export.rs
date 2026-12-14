@@ -651,11 +651,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_front_matter_names_the_language_only_when_the_user_chose_one() {
+    fn the_front_matter_always_has_a_language_key_auto_until_the_user_chooses_one() {
         let plain = Meeting::new("Weekly");
         let tagged = plain.with_capture_hints(Some("en"), None);
 
-        assert!(!render_markdown(&plain, &[], &[], &[], "").contains("language:"));
+        assert!(render_markdown(&plain, &[], &[], &[], "").contains("\nlanguage: auto\n"));
         assert!(render_markdown(&tagged, &[], &[], &[], "").contains("\nlanguage: en\n"));
     }
 

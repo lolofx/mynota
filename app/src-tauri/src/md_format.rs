@@ -176,9 +176,12 @@ fn front_matter(doc: &DocInput) -> String {
         out.push_str(&format!("series: {}\n", yaml_scalar(series)));
     }
     front_list(&mut out, "tags", &doc.tags);
-    if let Some(language) = &doc.language {
-        out.push_str(&format!("language: {language}\n"));
-    }
+    // Always there, so two exports of two meetings have the same keys (A9):
+    // `auto` is "no language chosen".
+    out.push_str(&format!(
+        "language: {}\n",
+        doc.language.as_deref().unwrap_or("auto")
+    ));
     front_list(&mut out, "speakers", &doc.speakers);
     front_list(&mut out, "sources", &doc.sources);
     out.push_str(&format!("status: {}\n", doc.status));
@@ -290,6 +293,15 @@ mod tests {
             ),
             "{text}"
         );
+    }
+
+    #[test]
+    fn the_language_key_is_always_written_auto_when_none_was_chosen() {
+        let text = render(&DocInput {
+            language: None,
+            ..sample()
+        });
+        assert!(text.contains("\nlanguage: auto\n"), "{text}");
     }
 
     #[test]

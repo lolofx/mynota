@@ -1464,6 +1464,23 @@ mod tests {
         })
     }
 
+    #[test]
+    fn a_file_written_before_the_language_key_gets_it_without_losing_anything() {
+        let fresh = v2("Résumé écrit", "", true);
+        assert!(fresh.contains("\nlanguage: auto\n"));
+        // The same document as an earlier export wrote it: no `language` line.
+        let old = fresh.replace("language: auto\n", "");
+        let merged = merge(&old, &fresh, &base_of(&old)).expect("merge");
+
+        assert!(
+            merged.text.contains("\nlanguage: auto\n"),
+            "{}",
+            merged.text
+        );
+        assert!(merged.text.contains("Résumé écrit"), "{}", merged.text);
+        assert!(merged.modified.is_empty(), "{:?}", merged.modified);
+    }
+
     /// What a format 1 export looked like.
     fn v1_file(extra: &str) -> String {
         format!(
