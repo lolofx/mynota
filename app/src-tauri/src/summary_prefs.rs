@@ -15,6 +15,7 @@ use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use myna_llm::LabelLanguage;
 use serde_json::Value;
 
 use crate::error::AppError;
@@ -41,6 +42,11 @@ pub struct SummaryPrefs {
     /// only here, in the user's data folder, never in the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<SummaryServerPrefs>,
+    /// Language of the fixed labels of the prompts (`Acté`, `Qui :`...):
+    /// French unless the user picked English. Independent of the output
+    /// language of a summary.
+    #[serde(default)]
+    pub labels: LabelLanguage,
 }
 
 /// A summary server the user configured. `enabled` lets the address and
@@ -450,5 +456,35 @@ mod tests {
 
         // Assert
         assert_eq!(load(temp.path()).server, Some(server(true)));
+    }
+
+    // --- label language -------------------------------------------------
+
+    #[test]
+    fn labels_default_to_french_when_the_key_is_absent() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        fs::write(
+            temp.path().join(PREFERENCES_FILE),
+            br#"{"summary":{"guidelines":"x"}}"#,
+        )
+        .expect("write");
+
+        assert_eq!(load(temp.path()).labels, LabelLanguage::Fr);
+    }
+
+    #[test]
+    fn the_label_language_round_trips_and_keeps_other_keys() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        fs::write(temp.path().join(PREFERENCES_FILE), br#"{"updates":{"a":1}}"#).expect("write");
+        let prefs = SummaryPrefs {
+            labels: LabelLanguage::En,
+            ..Default::default()
+        };
+
+        save(temp.path(), &prefs).expect("save");
+
+        assert_eq!(load(temp.path()).labels, LabelLanguage::En);
+        let raw = fs::read_to_string(temp.path().join(PREFERENCES_FILE)).expect("read");
+        assert!(raw.contains("\"updates\"") && raw.contains("\"labels\": \"en\""));
     }
 }
