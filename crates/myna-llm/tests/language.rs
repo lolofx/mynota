@@ -107,6 +107,7 @@ fn summarizes_a_french_transcript_and_produces_non_empty_output() {
         title: "".to_string(),
         language: label.to_string(),
         instructions: None,
+        labels: Default::default(),
     };
     let rendered = template.render(&ctx);
     let summarizer = Summarizer::load(&qwen_model_path()).expect("model should load");
@@ -145,6 +146,7 @@ fn summarizes_an_english_transcript_and_produces_non_empty_output() {
         title: "".to_string(),
         language: label.to_string(),
         instructions: None,
+        labels: Default::default(),
     };
     let rendered = template.render(&ctx);
     let summarizer = Summarizer::load(&qwen_model_path()).expect("model should load");
