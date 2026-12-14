@@ -164,6 +164,7 @@ pub fn run() {
             commands::meetings::get_meeting_audio_chunks,
             commands::meetings::rename_meeting,
             commands::meetings::set_meeting_archived,
+            commands::meetings::set_meeting_date,
             commands::meetings::edit_transcript_segment,
             commands::meetings::delete_transcript_segment,
             commands::meetings::merge_transcript_segment_up,

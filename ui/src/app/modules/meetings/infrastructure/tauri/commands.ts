@@ -101,7 +101,7 @@ export const COMMAND_NAMES = [
   'start_initial_export',
   'initial_export_progress',
   'get_meeting_notes',
-  'set_meeting_notes', 'set_meeting_tags', 'create_meeting', 'import_transcript', 'list_imported_transcripts', 'open_note',
+  'set_meeting_notes', 'set_meeting_tags', 'create_meeting', 'import_transcript', 'list_imported_transcripts', 'open_note', 'set_meeting_date',
   'append_meeting_note',
   'list_external_summaries',
   'add_external_summary',

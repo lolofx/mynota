@@ -35,7 +35,10 @@ pub async fn create_meeting(
         .and_then(|raw| raw.parse::<FolderId>().ok());
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let title = resolve_new_title(&title, OffsetDateTime::now_utc());
+        let title = resolve_new_title(
+            &title,
+            crate::commands::export::to_local(OffsetDateTime::now_utc()),
+        );
         let created = state.store.create(&title)?;
         let mut meeting = created.with_capture_hints(language.as_deref(), speakers);
         if let Some(folder) = folder {

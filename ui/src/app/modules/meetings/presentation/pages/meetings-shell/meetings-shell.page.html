@@ -185,6 +185,7 @@
           (startRecordingRequested)="onRecord()"
           (newMeetingRequested)="newMeeting.onNew()"
           (openNoteRequested)="newMeeting.onOpenNote()"
+          (dateChanged)="newMeeting.onSetDate($event)"
           (recordAudioRequested)="newMeeting.onRecordAudio()"
           (importTranscriptRequested)="importedTranscripts.onImport()"
           (importRequested)="onImportRequested()"

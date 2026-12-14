@@ -27,6 +27,11 @@ export interface HubCommandSignatures {
     };
     result: MeetingDto;
   };
+  /** Sets the date of a meeting, `YYYY-MM-DDThh:mm` on the user's clock (A1). */
+  readonly set_meeting_date: {
+    args: { readonly meetingId: string; readonly local: string };
+    result: MeetingDto;
+  };
   /** Adopts a Markdown note of the export folder as a meeting without audio (P9). */
   readonly open_note: {
     args: { readonly path: string };

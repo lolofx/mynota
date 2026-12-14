@@ -188,7 +188,10 @@ fn start_recording_blocking(
             merged
         }
         None => {
-            let effective_title = resolve_new_title(&title, OffsetDateTime::now_utc());
+            let effective_title = resolve_new_title(
+                &title,
+                crate::commands::export::to_local(OffsetDateTime::now_utc()),
+            );
             let created = state.store.create(&effective_title)?;
             let meeting = created.with_capture_hints(hints.language.as_deref(), hints.speakers);
             let meeting = match hints.folder {

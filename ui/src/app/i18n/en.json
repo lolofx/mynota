@@ -296,6 +296,7 @@
     "transcript": "Transcript",
     "transcriptLower": "transcript",
     "title": "Meeting title",
+    "editDate": "Edit the meeting date and time",
     "selectionDisabled": "Selection is disabled while a recording is in progress",
     "confirmCancelImport": "Cancel this import? The partially imported audio and transcript will be deleted.",
     "confirmDelete": "Delete?",
