@@ -17,6 +17,8 @@
 //!
 //! Everything here is pure text work: no model, no I/O.
 
+use myna_llm::{LABEL_PLACEHOLDERS, READING_RULES};
+
 /// A tab the report has to fill: the template's name (the section id), its
 /// label, and what the section must contain.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,8 +37,8 @@ pub struct ParsedReport {
 /// Name of the prompt template built for a combined run.
 pub const COMBINED_TEMPLATE_NAME: &str = "combined";
 
-/// Placeholders an instruction may keep: they are filled when the prompt is
-/// rendered. Any other `{token}` would be rejected by the template engine.
+/// Placeholders an instruction may keep (with the `{label_*}` ones): they are
+/// filled when the prompt is rendered. Any other `{token}` would be rejected by the template engine.
 const KEPT_PLACEHOLDERS: [&str; 3] = ["{title}", "{duration}", "{language}"];
 
 /// `text` with every `{token}` that is not in [`KEPT_PLACEHOLDERS`] stripped
@@ -50,7 +52,7 @@ fn without_unknown_tokens(text: &str) -> String {
         match after.find('}') {
             Some(close) => {
                 let token = &after[..=close];
-                if KEPT_PLACEHOLDERS.contains(&token) {
+                if KEPT_PLACEHOLDERS.contains(&token) || LABEL_PLACEHOLDERS.contains(&token) {
                     out.push_str(token);
                 } else {
                     out.push_str(&token[1..token.len() - 1]);
@@ -79,7 +81,21 @@ pub fn skill_instruction(prompt: &str) -> String {
     } else {
         head
     };
-    without_unknown_tokens(head)
+    let head = head.replace(READING_RULES, "");
+    without_unknown_tokens(&drop_opening_sentence(head.trim()))
+}
+
+/// `text` without its opening "You are ..." sentence (the role line each
+/// template starts with); the combined prompt states it once. Texts that do
+/// not start that way are returned unchanged, as is a lone sentence.
+fn drop_opening_sentence(text: &str) -> String {
+    if !text.starts_with("You are ") {
+        return text.to_string();
+    }
+    match text.split_once(". ") {
+        Some((_, rest)) if !rest.trim().is_empty() => rest.trim_start().to_string(),
+        _ => text.to_string(),
+    }
 }
 
 /// The prompt of a combined run, with the usual `{title}`, `{duration}`,
@@ -89,10 +105,12 @@ pub fn compose_prompt(sections: &[SectionSpec]) -> String {
     let mut prompt = String::from(
         "You are writing the report of a meeting titled \"{title}\" that lasted {duration}. \
          Read the transcript once, then write every section listed below. Be faithful to the \
-         transcript and do not invent anything that was not said. In the transcript, 'Me:' \
-         lines are the user, 'Others:' are remote participants, and unprefixed lines are \
-         unattributed. The text may also be partial reports in the format below, from earlier \
-         parts of the same meeting: then merge the sections that have the same name.\n\n\
+         transcript and do not invent anything that was not said. ",
+    );
+    prompt.push_str(READING_RULES);
+    prompt.push_str(
+        " The text may also be partial reports in the format below, from earlier parts of the \
+         same meeting: then merge the sections that have the same name.\n\n\
          Sections to write, each with the instructions of its own skill:\n",
     );
     for section in sections {
@@ -116,7 +134,8 @@ pub fn compose_prompt(sections: &[SectionSpec]) -> String {
     }
     prompt.push_str(
         "Transcript:\n{transcript}\n\nWrite the content of every section in {language}; the \
-         `### SECTION:` lines and the names stay exactly as shown.\n\nReport:",
+         `### SECTION:` lines, the section names and the fixed labels of the formats stay \
+         exactly as shown.\n\nReport:",
     );
     prompt
 }
@@ -205,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn the_prompt_lists_every_section_and_keeps_only_the_four_placeholders() {
+    fn the_prompt_lists_every_section_and_keeps_only_the_known_placeholders() {
         let prompt = compose_prompt(&[
             spec("key-points", "List the key points."),
             spec("decisions", "List {the} decisions."),
@@ -222,8 +241,45 @@ mod tests {
         tokens.dedup();
         assert_eq!(
             tokens,
-            vec!["{duration}", "{language}", "{title}", "{transcript}"]
+            vec![
+                "{duration}",
+                "{label_to_verify}",
+                "{language}",
+                "{title}",
+                "{transcript}"
+            ]
         );
+    }
+
+    #[test]
+    fn label_placeholders_survive_a_skill_instruction_and_fill_in_either_language() {
+        let instruction = skill_instruction(
+            "You are x. Say {label_settled} or {label_pending}. {label_owner} who. {label_due} when.\n{transcript}",
+        );
+        assert_eq!(
+            instruction,
+            "Say {label_settled} or {label_pending}. {label_owner} who. {label_due} when."
+        );
+        let prompt = compose_prompt(&[spec("a", &instruction)]);
+
+        let fr = myna_llm::LabelLanguage::Fr.apply(&prompt);
+        let en = myna_llm::LabelLanguage::En.apply(&prompt);
+
+        assert!(fr.contains("Say Acté or En attente. Qui : who. Échéance : when."));
+        assert!(fr.contains("(à vérifier)"));
+        assert!(en.contains("Say Settled or Pending. Owner: who. Due: when."));
+        assert!(en.contains("(to verify)"));
+        for text in [&fr, &en] {
+            assert!(LABEL_PLACEHOLDERS.iter().all(|t| !text.contains(t)));
+        }
+    }
+
+    #[test]
+    fn the_combined_prompt_says_labels_stay_as_shown_despite_the_language() {
+        let prompt = compose_prompt(&[spec("a", "Do A.")]);
+
+        assert!(prompt.contains("fixed labels of the formats stay exactly as shown"));
+        assert!(prompt.contains("Fixed labels:"));
     }
 
     #[test]
@@ -234,6 +290,28 @@ mod tests {
             skill_instruction(prompt),
             "Extract the key points of \"{title}\" ({duration})."
         );
+    }
+
+    #[test]
+    fn a_skill_instruction_drops_the_role_line_and_the_shared_reading_rules() {
+        let prompt = format!(
+            "You are reviewing a meeting titled \"{{title}}\" that lasted {{duration}}. Extract the decisions.\n\n{READING_RULES}\n\nTranscript:\n{{transcript}}"
+        );
+
+        assert_eq!(skill_instruction(&prompt), "Extract the decisions.");
+    }
+
+    #[test]
+    fn the_reading_rules_appear_once_in_a_combined_prompt() {
+        let body = format!("You are x. Do A.\n\n{READING_RULES}\n\nTranscript:\n{{transcript}}");
+        let prompt = compose_prompt(&[
+            spec("a", &skill_instruction(&body)),
+            spec("b", &skill_instruction(&body)),
+        ]);
+
+        assert_eq!(prompt.matches(READING_RULES).count(), 1);
+        assert_eq!(prompt.matches("Do A.").count(), 2);
+        assert!(!prompt.contains("You are x."));
     }
 
     #[test]

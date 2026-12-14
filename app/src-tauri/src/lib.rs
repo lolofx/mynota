@@ -194,6 +194,8 @@ pub fn run() {
             commands::summary::delete_summary,
             commands::summary::get_summary_guidelines,
             commands::summary::set_summary_guidelines,
+            commands::summary::get_label_language,
+            commands::summary::set_label_language,
             commands::summary_server::get_summary_server,
             commands::summary_server::set_summary_server,
             commands::summary_server::list_summary_server_models,

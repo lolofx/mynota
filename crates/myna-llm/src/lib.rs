@@ -8,7 +8,9 @@
 mod engine;
 mod error;
 mod instructions;
+mod labels;
 mod language;
+mod reading_rules;
 mod remote;
 mod template;
 
@@ -21,6 +23,8 @@ pub use instructions::{SummaryInstructions, MAX_INSTRUCTION_CHARS};
 pub use language::{
     label_for, resolve, SummaryLanguage, DEFAULT_SUMMARY_LANGUAGE, SUMMARY_LANGUAGES,
 };
+pub use labels::{LabelLanguage, LABEL_PLACEHOLDERS};
+pub use reading_rules::READING_RULES;
 pub use remote::{
     is_private_ip, list_remote_models, Endpoint, RemoteOptions, RemoteSummarizer,
     DEFAULT_OLLAMA_PORT,
