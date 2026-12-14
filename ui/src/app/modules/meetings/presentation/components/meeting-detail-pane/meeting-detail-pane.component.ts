@@ -203,6 +203,8 @@ export class MeetingDetailPaneComponent {
   readonly recordAudioRequested = output<void>();
   /** Adds a transcript from another tool to the open meeting (P7). */
   readonly importTranscriptRequested = output<void>();
+  /** Opens a note of the export folder as a meeting (P9), re-emitted from the welcome panel. */
+  readonly openNoteRequested = output<void>();
   /** An imported transcript is shown in place of the audio one (P7). */
   readonly importedShown = input(false);
   readonly retranscribeRequested = output<void>();

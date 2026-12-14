@@ -47,6 +47,18 @@ describe('MeetingDetailPaneComponent welcome panel', () => {
     expect(emitted).toEqual([1]);
   });
 
+  it('re-emits openNoteRequested from the welcome panel (A10: the button did nothing)', () => {
+    const fixture = createFixture();
+    const emitted: number[] = [];
+    fixture.componentInstance.openNoteRequested.subscribe(() => emitted.push(1));
+
+    const welcomePanel = fixture.debugElement.query(By.directive(WelcomePanelComponent))
+      .componentInstance as WelcomePanelComponent;
+    welcomePanel.openNoteRequested.emit();
+
+    expect(emitted).toEqual([1]);
+  });
+
   it('still renders app-onboarding-panel, not the welcome panel, when models are not ready', () => {
     const fixture = TestBed.createComponent(MeetingDetailPaneComponent);
     fixture.componentRef.setInput('modelsReady', false);
