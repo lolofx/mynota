@@ -849,7 +849,10 @@ pub fn build_multi_source_context(
     }
     let ctx = RenderContext {
         transcript: input.text,
-        duration: format_duration(meeting.duration_sec),
+        duration: format_duration(crate::summary_input::effective_duration_sec(
+            meeting.duration_sec,
+            &imports,
+        )),
         title: meeting.title.clone(),
         language: language_label.to_string(),
         instructions,

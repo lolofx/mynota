@@ -556,3 +556,21 @@ fn every_builtin_template_renders_with_instructions_without_leftover_placeholder
         );
     }
 }
+
+#[test]
+fn the_prompt_templates_carry_the_shared_reading_rules_verbatim() {
+    // Arrange
+    let templates = list_templates(&templates_dir()).expect("list_templates should succeed");
+
+    // Act / Assert
+    for name in ["action-items", "decisions", "key-points", "meeting-notes"] {
+        let template = templates
+            .iter()
+            .find(|t| t.name == name)
+            .unwrap_or_else(|| panic!("missing template {name}"));
+        assert!(
+            template.prompt.contains(myna_llm::READING_RULES),
+            "template '{name}' lost the shared reading rules"
+        );
+    }
+}

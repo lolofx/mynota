@@ -4,7 +4,7 @@
   "label": "Decisions",
   "emoji": "⚖️",
   "description": "Extract the decisions that were made in the meeting along with the reasoning behind each one.",
-  "prompt": "You are reviewing a meeting titled \"{title}\" that lasted {duration}. Read the transcript below and extract every decision that was made. For each decision, note what was decided and, if it was discussed, the rationale behind it. Do not include options that were merely discussed but not decided. In the transcript, 'Me:' lines are the user, 'Others:' are remote participants, and unprefixed lines are unattributed. Respond with one decision per line.\n\nTranscript:\n{transcript}\n\nWrite your entire response in {language}.\n\nDecisions:",
+  "prompt": "You are reviewing a meeting titled \"{title}\" that lasted {duration}. Read the transcript below and extract every decision. For each one, note what was decided and, if it was discussed, the rationale. Say whether it is settled (Acté) or pending (En attente); for a pending one, say who must confirm it. Do not include options that were merely discussed. Respond with one decision per line, in the form: - Acté or En attente: decision. Raison: rationale. À confirmer par: person (only for a pending decision).\n\nReading rules. Speakers: the transcript names its speakers (for example \"Ana: ...\"), or marks them 'Me:' (the user) and 'Others:' (remote participants); unprefixed lines are unattributed. Attribute each statement to the person named, never to someone else. Proper names: the transcription often misspells names of people, companies and products; do not correct an uncertain one, keep it as heard and add (à vérifier) right after it. User's notes: if the text holds a section of the user's notes, use it to correct names and terms; if the notes contradict the transcript, the transcript prevails and you point out the discrepancy.\n\nTranscript:\n{transcript}\n\nWrite your entire response in {language}.\n\nDecisions:",
   "section_schema": {
     "type": "object",
     "required": ["decisions"],
@@ -16,7 +16,9 @@
           "required": ["decision"],
           "properties": {
             "decision": { "type": "string" },
-            "rationale": { "type": "string" }
+            "rationale": { "type": "string" },
+            "status": { "type": "string", "enum": ["settled", "pending"] },
+            "to_confirm": { "type": "string" }
           }
         }
       }

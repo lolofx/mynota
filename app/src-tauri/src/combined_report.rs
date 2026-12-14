@@ -17,6 +17,8 @@
 //!
 //! Everything here is pure text work: no model, no I/O.
 
+use myna_llm::READING_RULES;
+
 /// A tab the report has to fill: the template's name (the section id), its
 /// label, and what the section must contain.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +81,21 @@ pub fn skill_instruction(prompt: &str) -> String {
     } else {
         head
     };
-    without_unknown_tokens(head)
+    let head = head.replace(READING_RULES, "");
+    without_unknown_tokens(&drop_opening_sentence(head.trim()))
+}
+
+/// `text` without its opening "You are ..." sentence (the role line each
+/// template starts with); the combined prompt states it once. Texts that do
+/// not start that way are returned unchanged, as is a lone sentence.
+fn drop_opening_sentence(text: &str) -> String {
+    if !text.starts_with("You are ") {
+        return text.to_string();
+    }
+    match text.split_once(". ") {
+        Some((_, rest)) if !rest.trim().is_empty() => rest.trim_start().to_string(),
+        _ => text.to_string(),
+    }
 }
 
 /// The prompt of a combined run, with the usual `{title}`, `{duration}`,
@@ -89,10 +105,12 @@ pub fn compose_prompt(sections: &[SectionSpec]) -> String {
     let mut prompt = String::from(
         "You are writing the report of a meeting titled \"{title}\" that lasted {duration}. \
          Read the transcript once, then write every section listed below. Be faithful to the \
-         transcript and do not invent anything that was not said. In the transcript, 'Me:' \
-         lines are the user, 'Others:' are remote participants, and unprefixed lines are \
-         unattributed. The text may also be partial reports in the format below, from earlier \
-         parts of the same meeting: then merge the sections that have the same name.\n\n\
+         transcript and do not invent anything that was not said. ",
+    );
+    prompt.push_str(READING_RULES);
+    prompt.push_str(
+        " The text may also be partial reports in the format below, from earlier parts of the \
+         same meeting: then merge the sections that have the same name.\n\n\
          Sections to write, each with the instructions of its own skill:\n",
     );
     for section in sections {
@@ -234,6 +252,28 @@ mod tests {
             skill_instruction(prompt),
             "Extract the key points of \"{title}\" ({duration})."
         );
+    }
+
+    #[test]
+    fn a_skill_instruction_drops_the_role_line_and_the_shared_reading_rules() {
+        let prompt = format!(
+            "You are reviewing a meeting titled \"{{title}}\" that lasted {{duration}}. Extract the decisions.\n\n{READING_RULES}\n\nTranscript:\n{{transcript}}"
+        );
+
+        assert_eq!(skill_instruction(&prompt), "Extract the decisions.");
+    }
+
+    #[test]
+    fn the_reading_rules_appear_once_in_a_combined_prompt() {
+        let body = format!("You are x. Do A.\n\n{READING_RULES}\n\nTranscript:\n{{transcript}}");
+        let prompt = compose_prompt(&[
+            spec("a", &skill_instruction(&body)),
+            spec("b", &skill_instruction(&body)),
+        ]);
+
+        assert_eq!(prompt.matches(READING_RULES).count(), 1);
+        assert_eq!(prompt.matches("Do A.").count(), 2);
+        assert!(!prompt.contains("You are x."));
     }
 
     #[test]
