@@ -84,13 +84,21 @@ pub async fn get_meeting(app: AppHandle, id: String) -> Result<MeetingDto, AppEr
 pub async fn delete_meeting(app: AppHandle, id: String) -> Result<(), AppError> {
     let meeting_id = parse_meeting_id(&id)?;
     let store = app.state::<AppState>().store.clone();
-    tauri::async_runtime::spawn_blocking(move || store.delete(meeting_id))
-        .await
-        .unwrap_or_else(|_| {
-            Err(AppError::Store(
-                "delete_meeting worker thread panicked".to_string(),
-            ))
-        })
+    tauri::async_runtime::spawn_blocking(move || {
+        store.delete(meeting_id)?;
+        // The exported file stays in the folder: remember the deletion so the
+        // folder import does not rebuild the meeting from it.
+        if let Ok(root) = crate::paths::data_root() {
+            crate::folder_import::mark_deleted(&root, meeting_id);
+        }
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|_| {
+        Err(AppError::Store(
+            "delete_meeting worker thread panicked".to_string(),
+        ))
+    })
 }
 
 /// Returns a meeting's transcript, or `None` if it hasn't been transcribed

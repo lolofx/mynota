@@ -18,6 +18,7 @@ pub mod events;
 pub mod export_debounce;
 pub mod export_link;
 pub mod export_zones;
+pub mod folder_import;
 pub mod ingest;
 pub mod initial_export;
 pub mod md_format;

@@ -578,6 +578,22 @@ fn read_head(path: &Path) -> io::Result<String> {
 /// as `(id, relative path)`. Hidden entries are skipped; depth and file count
 /// are capped.
 pub fn scan(folder: &Path) -> Vec<(String, String)> {
+    scan_all(folder)
+        .into_iter()
+        .filter_map(|(id, relative)| id.map(|id| (id, relative)))
+        .collect()
+}
+
+/// Relative paths of the Markdown files under `folder` that carry no
+/// `mynota_id` (notes written outside Mynota).
+pub fn scan_untagged(folder: &Path) -> Vec<String> {
+    scan_all(folder)
+        .into_iter()
+        .filter_map(|(id, relative)| id.is_none().then_some(relative))
+        .collect()
+}
+
+fn scan_all(folder: &Path) -> Vec<(Option<String>, String)> {
     let mut found = Vec::new();
     let mut opened = 0;
     scan_dir(folder, folder, 0, &mut opened, &mut found);
@@ -589,7 +605,7 @@ fn scan_dir(
     dir: &Path,
     depth: usize,
     opened: &mut usize,
-    found: &mut Vec<(String, String)>,
+    found: &mut Vec<(Option<String>, String)>,
 ) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -616,9 +632,7 @@ fn scan_dir(
             let Ok(head) = read_head(&path) else {
                 continue;
             };
-            let Some(id) = front_matter_value(&head, ID_KEY).filter(|v| !v.is_empty()) else {
-                continue;
-            };
+            let id = front_matter_value(&head, ID_KEY).filter(|v| !v.is_empty());
             if let Ok(rel) = relative_to(root, &path) {
                 found.push((id, rel));
             }
@@ -1209,7 +1223,13 @@ mod tests {
         let kb = "---\ntitle: T\nmynota_id: 1\n---\ncompte rendu\n";
         fs::write(dir.path().join("elsewhere.md"), kb).expect("seed");
 
-        let result = export(dir.path(), Some("gone.md"), "1", "d.md", &doc("1", "T", "a", ""));
+        let result = export(
+            dir.path(),
+            Some("gone.md"),
+            "1",
+            "d.md",
+            &doc("1", "T", "a", ""),
+        );
 
         assert!(matches!(result, Err(LinkError::MarkersMissing)));
         assert_eq!(read(&dir.path().join("elsewhere.md")), kb);

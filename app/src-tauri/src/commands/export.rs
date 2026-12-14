@@ -302,12 +302,19 @@ pub async fn unlink_export(app: AppHandle, meeting_id: String) -> Result<(), App
         })
 }
 
-/// Scans the export folder for moved files and relinks their meetings;
-/// returns how many meetings were relinked. Also runs once at start.
+/// Reads the export folder (A11): relinks moved files, rebuilds the meetings
+/// of unknown ids, adopts the notes without id, and follows the tree for the
+/// sidebar; returns how many meetings that touched. Also runs once at start.
 #[tauri::command]
 pub async fn rescan_export_folder(app: AppHandle) -> Result<usize, AppError> {
-    on_export_worker(&app, "rescan_export_folder", |store, folder| {
-        auto_export::relink_by_scan(store, folder)
+    let state = app.state::<AppState>();
+    let folders = state.folders.clone();
+    on_export_worker(&app, "rescan_export_folder", move |store, folder| {
+        let deleted = paths::data_root()
+            .map(|root| crate::folder_import::deleted_ids(&root))
+            .unwrap_or_default();
+        crate::folder_import::import_folder(store, folders.as_ref(), folder, &deleted, true)
+            .map(|report| report.total())
     })
     .await
 }
