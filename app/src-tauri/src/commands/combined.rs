@@ -14,8 +14,8 @@ use crate::combined_report::{
 };
 use crate::commands::summary::{
     build_multi_source_context, emit_done, guard_divergences, infer_markdown,
-    load_general_guidelines, load_template, parse_meeting_id, resolve_instructions,
-    SummarizerReleaseGuard,
+    load_general_guidelines, load_label_language, load_template, parse_meeting_id,
+    resolve_instructions, SummarizerReleaseGuard,
 };
 use crate::domain::{Meeting, MeetingId, Summary, SummaryRef};
 use crate::dto::{CombinedResultDto, SummarizeInstructionsDto, SummaryDto};
