@@ -593,6 +593,37 @@ pub fn scan_untagged(folder: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The adoption folder as a path relative to `export`, when it is a real
+/// directory strictly inside the export folder; `None` otherwise (nothing is
+/// adopted).
+pub fn adoption_scope(export: &Path, adopt: Option<&str>) -> Option<String> {
+    let adopt = adopt.map(str::trim).filter(|a| !a.is_empty())?;
+    let export = export.canonicalize().ok()?;
+    let adopt = Path::new(adopt).canonicalize().ok()?;
+    if !adopt.is_dir() || adopt == export {
+        return None;
+    }
+    let inside = adopt.strip_prefix(&export).ok()?;
+    let parts: Vec<String> = inside
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Like [`scan_untagged`] but only under `sub`, a relative directory of
+/// `folder` (the dedicated adoption folder). Paths stay relative to `folder`.
+pub fn scan_untagged_under(folder: &Path, sub: &str) -> Vec<String> {
+    let start = folder.join(sub);
+    let mut found = Vec::new();
+    let mut opened = 0;
+    scan_dir(folder, &start, 0, &mut opened, &mut found);
+    found
+        .into_iter()
+        .filter_map(|(id, relative)| id.is_none().then_some(relative))
+        .collect()
+}
+
 fn scan_all(folder: &Path) -> Vec<(Option<String>, String)> {
     let mut found = Vec::new();
     let mut opened = 0;
@@ -1072,6 +1103,51 @@ mod tests {
             state(dir.path(), Some("Projects/2026/moved.md")),
             LinkState::Linked
         );
+    }
+
+    #[test]
+    fn untagged_notes_are_scanned_only_under_the_adoption_folder() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for rel in ["README.md", "Equipe/a.md", "Inbox/b.md", "Inbox/sub/c.md"] {
+            let path = dir.path().join(rel);
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, "plain note").expect("note");
+        }
+        fs::write(dir.path().join("Inbox/tagged.md"), doc("7", "T", "", "")).expect("tagged");
+        fs::create_dir_all(dir.path().join("Inbox/.obsidian")).expect("hidden");
+        fs::write(dir.path().join("Inbox/.obsidian/h.md"), "hidden").expect("hidden file");
+
+        let mut found = scan_untagged_under(dir.path(), "Inbox");
+        found.sort();
+
+        assert_eq!(found, vec!["Inbox/b.md", "Inbox/sub/c.md"]);
+        assert_eq!(scan_untagged(dir.path()).len(), 4);
+    }
+
+    #[test]
+    fn the_adoption_scope_is_a_folder_strictly_inside_the_export_folder() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let export = dir.path().join("kb");
+        fs::create_dir_all(export.join("Inbox/deep")).expect("mkdir");
+        fs::create_dir_all(dir.path().join("elsewhere")).expect("mkdir");
+        fs::write(export.join("file.md"), "x").expect("file");
+        let adopt = |p: &Path| adoption_scope(&export, p.to_str());
+
+        assert_eq!(adopt(&export.join("Inbox")), Some("Inbox".to_string()));
+        assert_eq!(
+            adopt(&export.join("Inbox/deep")),
+            Some("Inbox/deep".to_string())
+        );
+        // The whole export folder, a missing folder, a file, a folder outside
+        // it and a `..` escape adopt nothing.
+        assert_eq!(adopt(&export), None);
+        assert_eq!(adopt(&export.join("Nope")), None);
+        assert_eq!(adopt(&export.join("file.md")), None);
+        assert_eq!(adopt(&dir.path().join("elsewhere")), None);
+        assert_eq!(adopt(&export.join("Inbox/../../elsewhere")), None);
+        // Empty or unset: nothing (the default).
+        assert_eq!(adoption_scope(&export, None), None);
+        assert_eq!(adoption_scope(&export, Some("  ")), None);
     }
 
     #[test]

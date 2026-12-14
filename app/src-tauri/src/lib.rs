@@ -210,6 +210,7 @@ pub fn run() {
             commands::export::export_meeting,
             commands::export::get_export_prefs,
             commands::export::set_export_folder,
+            commands::export::set_adopt_folder,
             commands::export::export_meeting_to_folder,
             commands::export::get_export_link,
             commands::export::relink_export,

@@ -47,6 +47,11 @@ pub struct ExportPrefs {
     /// (P3). Reset when the folder changes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub initial_done: bool,
+    /// Absolute path of the dedicated folder (inside the export folder) whose
+    /// notes without `mynota_id` are adopted as meetings. `None` (default)
+    /// adopts nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adopt_folder: Option<String>,
 }
 
 /// Loads the export settings. Never fails: a missing, unreadable or corrupt
@@ -518,6 +523,33 @@ mod tests {
         let raw = fs::read_to_string(dir.path().join(PREFERENCES_FILE)).expect("read");
         let value: Value = serde_json::from_str(&raw).expect("json");
         assert_eq!(value["summary"]["guidelines"], "Be brief.");
+    }
+
+    #[test]
+    fn adopt_folder_is_empty_by_default_and_round_trips() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert_eq!(load(dir.path()).adopt_folder, None);
+        // An old preferences file without the key adopts nothing.
+        fs::write(
+            dir.path().join(PREFERENCES_FILE),
+            br#"{"export":{"folder":"/notes"}}"#,
+        )
+        .expect("seed");
+        assert_eq!(load(dir.path()).adopt_folder, None);
+
+        save(
+            dir.path(),
+            &ExportPrefs {
+                folder: Some("/notes".into()),
+                adopt_folder: Some("/notes/inbox".into()),
+                ..ExportPrefs::default()
+            },
+        )
+        .expect("save");
+        assert_eq!(
+            load(dir.path()).adopt_folder.as_deref(),
+            Some("/notes/inbox")
+        );
     }
 
     #[test]

@@ -66,6 +66,9 @@ pub struct ExportPrefsDto {
     pub folder: Option<String>,
     /// Every meeting was exported once into this folder.
     pub initial_export_done: bool,
+    /// Dedicated folder (inside the export folder) whose notes without
+    /// `mynota_id` are adopted; `None` adopts nothing.
+    pub adopt_folder: Option<String>,
 }
 
 /// Reads the export folder setting.
@@ -76,6 +79,7 @@ pub fn get_export_prefs() -> Result<ExportPrefsDto, AppError> {
     Ok(ExportPrefsDto {
         folder: prefs.folder,
         initial_export_done: prefs.initial_done,
+        adopt_folder: prefs.adopt_folder,
     })
 }
 
@@ -91,13 +95,46 @@ pub fn set_export_folder(folder: Option<String>) -> Result<(), AppError> {
     let before = auto_export::load(&root);
     // A new folder starts empty: the initial export is due again.
     let initial_done = before.folder == folder && before.initial_done;
+    // The adoption folder lives inside the export folder: a new one resets it.
+    let adopt_folder = if before.folder == folder {
+        before.adopt_folder
+    } else {
+        None
+    };
     auto_export::save(
         &root,
         &auto_export::ExportPrefs {
             folder,
             initial_done,
+            adopt_folder,
         },
     )
+}
+
+/// Sets the folder whose notes without `mynota_id` are adopted as meetings, or
+/// turns adoption off with `None` or a blank value (the default). The folder
+/// must exist and sit strictly inside the export folder.
+#[tauri::command]
+pub fn set_adopt_folder(folder: Option<String>) -> Result<(), AppError> {
+    let root = paths::data_root().map_err(|err| AppError::Path(err.to_string()))?;
+    let mut prefs = auto_export::load(&root);
+    prefs.adopt_folder = match folder.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(raw) => {
+            let export = prefs
+                .folder
+                .clone()
+                .ok_or_else(|| AppError::Path("choose the export folder first".to_string()))?;
+            crate::export_link::adoption_scope(Path::new(&export), Some(raw)).ok_or_else(|| {
+                AppError::Path(
+                    "the adoption folder must be an existing folder inside the export folder"
+                        .to_string(),
+                )
+            })?;
+            Some(raw.to_string())
+        }
+    };
+    auto_export::save(&root, &prefs)
 }
 
 /// Exports one meeting into the configured folder right now and returns the
@@ -303,18 +340,31 @@ pub async fn unlink_export(app: AppHandle, meeting_id: String) -> Result<(), App
 }
 
 /// Reads the export folder (A11): relinks moved files, rebuilds the meetings
-/// of unknown ids, adopts the notes without id, and follows the tree for the
+/// of unknown ids, adopts the notes without id of the adoption folder (none by
+/// default), and follows the tree for the
 /// sidebar; returns how many meetings that touched. Also runs once at start.
 #[tauri::command]
 pub async fn rescan_export_folder(app: AppHandle) -> Result<usize, AppError> {
     let state = app.state::<AppState>();
     let folders = state.folders.clone();
     on_export_worker(&app, "rescan_export_folder", move |store, folder| {
-        let deleted = paths::data_root()
-            .map(|root| crate::folder_import::deleted_ids(&root))
+        let root = paths::data_root().ok();
+        let deleted = root
+            .as_deref()
+            .map(crate::folder_import::deleted_ids)
             .unwrap_or_default();
-        crate::folder_import::import_folder(store, folders.as_ref(), folder, &deleted, true)
-            .map(|report| report.total())
+        let adopt_folder = root
+            .as_deref()
+            .and_then(|r| auto_export::load(r).adopt_folder);
+        let scope = crate::export_link::adoption_scope(folder, adopt_folder.as_deref());
+        crate::folder_import::import_folder(
+            store,
+            folders.as_ref(),
+            folder,
+            &deleted,
+            scope.as_deref(),
+        )
+        .map(|report| report.total())
     })
     .await
 }

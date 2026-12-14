@@ -8,11 +8,14 @@
 //!    back from the file;
 //! 4. a note written outside Mynota (no `mynota_id`) is adopted like "Open a
 //!    note…" does: it gains the id and the blocks it lacks, its text stays.
+//!    Only in the dedicated adoption folder chosen in Settings (a folder inside
+//!    the export folder); with no such folder nothing is ever adopted.
 
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::auto_export;
 use crate::classement;
@@ -30,6 +33,40 @@ const MAX_NOTE_BYTES: u64 = 5_000_000;
 /// File of the data root listing the meetings the user deleted in the app, so
 /// the file they left in the export folder is not turned into a meeting again.
 const DELETED_FILE: &str = "deleted-meetings.txt";
+
+/// Notes whose adoption failed in this session, keyed by path, size and
+/// modification time: a failing note is not retried (and logged) at every
+/// rescan until it changes.
+static FAILED_ADOPTIONS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+fn failure_key(folder: &Path, relative: &str) -> String {
+    let stamp = fs::metadata(folder.join(relative))
+        .ok()
+        .map(|m| {
+            let secs = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            format!("{}:{secs}", m.len())
+        })
+        .unwrap_or_default();
+    format!("{relative}|{stamp}")
+}
+
+fn already_failed(key: &str) -> bool {
+    FAILED_ADOPTIONS
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|set| set.contains(key)))
+        .unwrap_or(false)
+}
+
+fn remember_failure(key: String) {
+    if let Ok(mut guard) = FAILED_ADOPTIONS.lock() {
+        guard.get_or_insert_with(HashSet::new).insert(key);
+    }
+}
 
 fn deleted_path(root: &Path) -> PathBuf {
     root.join(DELETED_FILE)
@@ -73,14 +110,16 @@ impl FolderImport {
     }
 }
 
-/// Reads `folder` into the stores. A file that cannot be read or adopted is
-/// logged and skipped, never fatal.
+/// Reads `folder` into the stores. `adopt_under` is the relative directory
+/// whose notes without id are adopted (see [`adoption_scope`]); `None` adopts
+/// nothing. A file that cannot be read or adopted is logged and skipped, never
+/// fatal.
 pub fn import_folder(
     store: &dyn MeetingStore,
     folders: &dyn FolderStore,
     folder: &Path,
     deleted: &HashSet<String>,
-    adopt_untagged: bool,
+    adopt_under: Option<&str>,
 ) -> Result<FolderImport, AppError> {
     auto_export::with_export_lock(|| {
         let mut report = FolderImport {
@@ -112,12 +151,19 @@ pub fn import_folder(
             }
         }
 
-        if adopt_untagged {
-            for relative in export_link::scan_untagged(folder) {
+        if let Some(sub) = adopt_under {
+            for relative in export_link::scan_untagged_under(folder, sub) {
+                let key = failure_key(folder, &relative);
+                if already_failed(&key) {
+                    continue;
+                }
                 match adopt(store, folders, folder, &relative) {
                     Ok(true) => report.adopted += 1,
                     Ok(false) => {}
-                    Err(err) => eprintln!("myna-app: adopting {relative} failed: {err}"),
+                    Err(err) => {
+                        eprintln!("myna-app: adopting {relative} failed: {err}");
+                        remember_failure(key);
+                    }
                 }
             }
         }
