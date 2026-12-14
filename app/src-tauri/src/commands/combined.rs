@@ -142,6 +142,7 @@ fn run_combined(
         &meeting,
         language_label,
         instructions_for(instructions.as_ref())?,
+        load_label_language()?,
     )?;
     guard_divergences(names, sources)?;
     let single_pass = crate::summary_input::wants_divergences(names);
@@ -180,6 +181,7 @@ pub async fn build_external_prompt(
             &meeting,
             language_label,
             instructions_for(instructions.as_ref())?,
+            load_label_language()?,
         )?;
         guard_divergences(&templates, sources)?;
         Ok(external_request(&template.render(&ctx)))

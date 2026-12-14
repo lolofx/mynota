@@ -17,7 +17,7 @@
 //!
 //! Everything here is pure text work: no model, no I/O.
 
-use myna_llm::READING_RULES;
+use myna_llm::{LABEL_PLACEHOLDERS, READING_RULES};
 
 /// A tab the report has to fill: the template's name (the section id), its
 /// label, and what the section must contain.
@@ -37,8 +37,8 @@ pub struct ParsedReport {
 /// Name of the prompt template built for a combined run.
 pub const COMBINED_TEMPLATE_NAME: &str = "combined";
 
-/// Placeholders an instruction may keep: they are filled when the prompt is
-/// rendered. Any other `{token}` would be rejected by the template engine.
+/// Placeholders an instruction may keep (with the `{label_*}` ones): they are
+/// filled when the prompt is rendered. Any other `{token}` would be rejected by the template engine.
 const KEPT_PLACEHOLDERS: [&str; 3] = ["{title}", "{duration}", "{language}"];
 
 /// `text` with every `{token}` that is not in [`KEPT_PLACEHOLDERS`] stripped
@@ -52,7 +52,7 @@ fn without_unknown_tokens(text: &str) -> String {
         match after.find('}') {
             Some(close) => {
                 let token = &after[..=close];
-                if KEPT_PLACEHOLDERS.contains(&token) {
+                if KEPT_PLACEHOLDERS.contains(&token) || LABEL_PLACEHOLDERS.contains(&token) {
                     out.push_str(token);
                 } else {
                     out.push_str(&token[1..token.len() - 1]);
@@ -134,7 +134,8 @@ pub fn compose_prompt(sections: &[SectionSpec]) -> String {
     }
     prompt.push_str(
         "Transcript:\n{transcript}\n\nWrite the content of every section in {language}; the \
-         `### SECTION:` lines and the names stay exactly as shown.\n\nReport:",
+         `### SECTION:` lines, the section names and the fixed labels of the formats stay \
+         exactly as shown.\n\nReport:",
     );
     prompt
 }
@@ -223,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn the_prompt_lists_every_section_and_keeps_only_the_four_placeholders() {
+    fn the_prompt_lists_every_section_and_keeps_only_the_known_placeholders() {
         let prompt = compose_prompt(&[
             spec("key-points", "List the key points."),
             spec("decisions", "List {the} decisions."),
@@ -240,8 +241,45 @@ mod tests {
         tokens.dedup();
         assert_eq!(
             tokens,
-            vec!["{duration}", "{language}", "{title}", "{transcript}"]
+            vec![
+                "{duration}",
+                "{label_to_verify}",
+                "{language}",
+                "{title}",
+                "{transcript}"
+            ]
         );
+    }
+
+    #[test]
+    fn label_placeholders_survive_a_skill_instruction_and_fill_in_either_language() {
+        let instruction = skill_instruction(
+            "You are x. Say {label_settled} or {label_pending}. {label_owner} who. {label_due} when.\n{transcript}",
+        );
+        assert_eq!(
+            instruction,
+            "Say {label_settled} or {label_pending}. {label_owner} who. {label_due} when."
+        );
+        let prompt = compose_prompt(&[spec("a", &instruction)]);
+
+        let fr = myna_llm::LabelLanguage::Fr.apply(&prompt);
+        let en = myna_llm::LabelLanguage::En.apply(&prompt);
+
+        assert!(fr.contains("Say Acté or En attente. Qui : who. Échéance : when."));
+        assert!(fr.contains("(à vérifier)"));
+        assert!(en.contains("Say Settled or Pending. Owner: who. Due: when."));
+        assert!(en.contains("(to verify)"));
+        for text in [&fr, &en] {
+            assert!(LABEL_PLACEHOLDERS.iter().all(|t| !text.contains(t)));
+        }
+    }
+
+    #[test]
+    fn the_combined_prompt_says_labels_stay_as_shown_despite_the_language() {
+        let prompt = compose_prompt(&[spec("a", "Do A.")]);
+
+        assert!(prompt.contains("fixed labels of the formats stay exactly as shown"));
+        assert!(prompt.contains("Fixed labels:"));
     }
 
     #[test]
