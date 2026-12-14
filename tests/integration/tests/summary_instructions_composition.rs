@@ -54,6 +54,7 @@ fn ctx_with(instructions: Option<SummaryInstructions>) -> RenderContext {
         title: "Composition Check".to_string(),
         language: resolve(None).1.to_string(),
         instructions,
+        labels: Default::default(),
     }
 }
 

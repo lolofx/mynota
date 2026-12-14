@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::error::LlmError;
 use crate::instructions::SummaryInstructions;
+use crate::labels::{LabelLanguage, LABEL_PLACEHOLDERS};
 
 /// The `{language}` placeholder token, factored out so [`PLACEHOLDERS`] and
 /// [`Template::render`]'s presence check can't drift apart.
@@ -87,6 +88,10 @@ pub struct RenderContext {
     /// template-only render.
     #[serde(default)]
     pub instructions: Option<SummaryInstructions>,
+    /// Language of the fixed labels (`{label_*}` placeholders). French by
+    /// default; independent of [`Self::language`].
+    #[serde(default)]
+    pub labels: LabelLanguage,
 }
 
 impl Template {
@@ -171,8 +176,10 @@ impl Template {
     /// when `compose()` yields `None` the output is byte-identical to a
     /// template-only render.
     pub fn render(&self, ctx: &RenderContext) -> String {
-        let rendered = self
-            .prompt
+        // Labels first: the transcript is user data and must never be rewritten.
+        let rendered = ctx
+            .labels
+            .apply(&self.prompt)
             .replace("{transcript}", &ctx.transcript)
             .replace("{duration}", &ctx.duration)
             .replace("{title}", &ctx.title)
@@ -215,7 +222,7 @@ fn first_unknown_placeholder(prompt: &str) -> Option<String> {
         }
         if let Some(len) = prompt[start..].find('}') {
             let token = &prompt[start..start + len + 1];
-            if !PLACEHOLDERS.contains(&token) {
+            if !PLACEHOLDERS.contains(&token) && !LABEL_PLACEHOLDERS.contains(&token) {
                 return Some(token.to_string());
             }
         }

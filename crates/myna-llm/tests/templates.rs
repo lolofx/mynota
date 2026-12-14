@@ -56,6 +56,7 @@ fn every_builtin_template_renders_without_leftover_placeholders() {
         title: "Weekly Sync".to_string(),
         language: "French".to_string(),
         instructions: None,
+        labels: Default::default(),
     };
     assert_eq!(templates.len(), BUILTIN_TEMPLATE_NAMES.len());
 
@@ -89,6 +90,7 @@ fn template_without_language_placeholder_gets_directive_appended() {
         title: "".to_string(),
         language: "French".to_string(),
         instructions: None,
+        labels: Default::default(),
     };
 
     // Act
@@ -115,6 +117,7 @@ fn template_with_language_placeholder_is_not_double_directed() {
         title: "".to_string(),
         language: "French".to_string(),
         instructions: None,
+        labels: Default::default(),
     };
 
     // Act
@@ -145,6 +148,7 @@ fn renders_with_each_supported_language_produces_the_correct_directive() {
             title: "".to_string(),
             language: label.to_string(),
             instructions: None,
+            labels: Default::default(),
         };
 
         // Act
@@ -416,6 +420,7 @@ fn render_without_instructions_is_byte_identical_to_the_template_only_prompt() {
         title: "".to_string(),
         language: "French".to_string(),
         instructions: None,
+        labels: Default::default(),
     };
     let all_empty = RenderContext {
         instructions: Some(SummaryInstructions::new(
@@ -453,6 +458,7 @@ fn render_appends_language_directive_to_template_portion_when_instructions_prese
             Some("Be concise.".to_string()),
             None,
         )),
+        labels: Default::default(),
     };
 
     // Act
@@ -479,6 +485,7 @@ fn render_with_instructions_places_block_first_and_keeps_trailing_cue_last() {
             Some("Always name owners.".to_string()),
             Some("Focus on the budget discussion.".to_string()),
         )),
+        labels: Default::default(),
     };
 
     // Act
@@ -511,6 +518,7 @@ fn render_does_not_substitute_placeholder_like_braces_in_instruction_text() {
             Some("Quote {transcript} and {anything} literally.".to_string()),
             None,
         )),
+        labels: Default::default(),
     };
 
     // Act
@@ -536,6 +544,7 @@ fn every_builtin_template_renders_with_instructions_without_leftover_placeholder
             Some("Always list open questions with owners.".to_string()),
             Some("Focus on the rollout discussion.".to_string()),
         )),
+        labels: Default::default(),
     };
     assert_eq!(templates.len(), BUILTIN_TEMPLATE_NAMES.len());
 
@@ -555,4 +564,109 @@ fn every_builtin_template_renders_with_instructions_without_leftover_placeholder
             template.name
         );
     }
+}
+
+#[test]
+fn the_prompt_templates_carry_the_shared_reading_rules_verbatim() {
+    // Arrange
+    let templates = list_templates(&templates_dir()).expect("list_templates should succeed");
+
+    // Act / Assert
+    for name in ["action-items", "decisions", "key-points", "meeting-notes"] {
+        let template = templates
+            .iter()
+            .find(|t| t.name == name)
+            .unwrap_or_else(|| panic!("missing template {name}"));
+        assert!(
+            template.prompt.contains(myna_llm::READING_RULES),
+            "template '{name}' lost the shared reading rules"
+        );
+    }
+}
+
+fn labelled_ctx(language: &str, labels: myna_llm::LabelLanguage) -> RenderContext {
+    RenderContext {
+        transcript: "Ana: on valide. {label_owner} reste dans la transcription.".to_string(),
+        duration: "30 minutes".to_string(),
+        title: "Weekly Sync".to_string(),
+        language: language.to_string(),
+        instructions: None,
+        labels,
+    }
+}
+
+#[test]
+fn labels_follow_the_label_language_and_not_the_output_language() {
+    // Arrange: the output language is English, the labels are French (default).
+    let templates = list_templates(&templates_dir()).expect("list_templates should succeed");
+    let decisions = templates.iter().find(|t| t.name == "decisions").unwrap();
+    let actions = templates.iter().find(|t| t.name == "action-items").unwrap();
+
+    // Act
+    let fr = decisions.render(&labelled_ctx("English", myna_llm::LabelLanguage::Fr));
+    let en = decisions.render(&labelled_ctx("French", myna_llm::LabelLanguage::En));
+    let actions_en = actions.render(&labelled_ctx("French", myna_llm::LabelLanguage::En));
+
+    // Assert
+    assert!(fr.contains("Write your entire response in English."));
+    assert!(fr.contains("Acté or En attente"), "{fr}");
+    assert!(fr.contains("Raison :") && fr.contains("À confirmer par :"));
+    assert!(fr.contains("(à vérifier)"));
+    assert!(en.contains("Write your entire response in French."));
+    assert!(en.contains("Settled or Pending"), "{en}");
+    assert!(en.contains("Reason:") && en.contains("To confirm by:"));
+    assert!(en.contains("(to verify)") && !en.contains("(à vérifier)"));
+    assert!(!en.contains("Acté") && !en.contains("Raison"));
+    assert!(actions_en.contains("Owner: owner. Due: due date."), "{actions_en}");
+}
+
+#[test]
+fn the_prompts_say_that_labels_keep_their_spelling_whatever_the_language() {
+    let templates = list_templates(&templates_dir()).expect("list_templates should succeed");
+
+    for name in ["action-items", "decisions", "key-points", "meeting-notes"] {
+        let template = templates.iter().find(|t| t.name == name).unwrap();
+        let rendered = template.render(&labelled_ctx("Spanish", myna_llm::LabelLanguage::Fr));
+        assert!(
+            rendered.contains("write them exactly as given, whatever the response language"),
+            "{name}"
+        );
+        assert!(!rendered.contains("{label_to_verify}"), "{name}");
+    }
+}
+
+#[test]
+fn no_builtin_prompt_hardcodes_a_label_and_the_transcript_is_never_rewritten() {
+    let templates = list_templates(&templates_dir()).expect("list_templates should succeed");
+    for template in &templates {
+        for word in ["Acté", "En attente", "Raison", "Échéance", "Qui :", "à vérifier"] {
+            assert!(
+                !template.prompt.contains(word),
+                "template '{}' hardcodes the label '{word}'",
+                template.name
+            );
+        }
+        let out = template.render(&labelled_ctx("French", myna_llm::LabelLanguage::En));
+        assert!(
+            out.contains("{label_owner} reste dans la transcription."),
+            "transcript text must stay untouched in '{}'",
+            template.name
+        );
+    }
+}
+
+#[test]
+fn a_custom_prompt_may_use_label_placeholders() {
+    let template = Template {
+        name: "custom".to_string(),
+        description: "d".to_string(),
+        prompt: "Say {label_settled}.\n{transcript}\nIn {language}.".to_string(),
+        label: None,
+        emoji: None,
+        section_schema: None,
+    };
+
+    template.validate().expect("label placeholders are known");
+    let out = template.render(&labelled_ctx("French", myna_llm::LabelLanguage::En));
+    assert!(out.starts_with("Say Settled."));
 }
