@@ -294,6 +294,7 @@
         [storageRestartRequired]="settings.storageRestartRequired()"
         [moveExisting]="settings.moveExisting()"
         [exportFolder]="settings.exportFolder()"
+        [adoptFolder]="settings.adoptFolder()"
         [exportBusy]="settings.exportBusy()"
         [exportError]="settings.exportError()"
         (closed)="settings.toggleSettings()"
@@ -308,6 +309,8 @@
         (moveExistingChanged)="settings.onMoveExistingChanged($event)"
         (browseStorageRequested)="settings.onBrowseStorage($event)"
         (resetStorageRequested)="settings.onResetStorage($event)"
+        (adoptFolderBrowseRequested)="settings.onBrowseAdoptFolder()"
+        (adoptFolderClearRequested)="settings.onClearAdoptFolder()"
         (exportFolderBrowseRequested)="settings.onBrowseExportFolder()"
         (exportFolderClearRequested)="settings.onClearExportFolder()"
       />

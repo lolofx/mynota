@@ -18,6 +18,7 @@ pub mod events;
 pub mod export_debounce;
 pub mod export_link;
 pub mod export_zones;
+pub mod folder_import;
 pub mod ingest;
 pub mod initial_export;
 pub mod md_format;
@@ -212,6 +213,7 @@ pub fn run() {
             commands::export::export_meeting,
             commands::export::get_export_prefs,
             commands::export::set_export_folder,
+            commands::export::set_adopt_folder,
             commands::export::export_meeting_to_folder,
             commands::export::get_export_link,
             commands::export::relink_export,

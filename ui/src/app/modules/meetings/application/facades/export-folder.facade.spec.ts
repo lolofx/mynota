@@ -265,4 +265,52 @@ describe('ExportFolderFacade first export and file sync (P3)', () => {
     expect(fake.initialStarts).toBe(0);
     expect(facade.error()).toBe('unusable');
   });
+
+  it('adopts nothing by default: the adoption folder is null once loaded', async () => {
+    expect(facade.adoptFolder()).toBeUndefined();
+    await facade.load();
+    expect(facade.adoptFolder()).toBeNull();
+  });
+
+  it('chooseAdoptFolder() saves the folder, reads it back and scans it once', async () => {
+    fake.seed('/notes');
+    await facade.load();
+
+    await facade.chooseAdoptFolder('/notes/Inbox');
+
+    expect(facade.adoptFolder()).toBe('/notes/Inbox');
+    expect(fake.linkCalls).toContain('rescan');
+    expect(facade.error()).toBeNull();
+  });
+
+  it('chooseAdoptFolder(null) adopts nothing again and scans nothing', async () => {
+    fake.seed('/notes');
+    await facade.chooseAdoptFolder('/notes/Inbox');
+    fake.linkCalls.length = 0;
+
+    await facade.chooseAdoptFolder(null);
+
+    expect(facade.adoptFolder()).toBeNull();
+    expect(fake.linkCalls).not.toContain('rescan');
+  });
+
+  it('a refused adoption folder keeps the previous one and shows the error', async () => {
+    fake.seed('/notes');
+    await facade.chooseAdoptFolder('/notes/Inbox');
+    fake.failAdoptWith = 'must be inside the export folder';
+
+    await facade.chooseAdoptFolder('/elsewhere');
+
+    expect(facade.adoptFolder()).toBe('/notes/Inbox');
+    expect(facade.error()).toBe('must be inside the export folder');
+  });
+
+  it('choosing another export folder resets the adoption folder', async () => {
+    fake.seed('/notes');
+    await facade.chooseAdoptFolder('/notes/Inbox');
+
+    await facade.choose('/other');
+
+    expect(facade.adoptFolder()).toBeNull();
+  });
 });

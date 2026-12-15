@@ -207,6 +207,8 @@ export class MeetingDetailPaneComponent {
   readonly importTranscriptRequested = output<void>();
   /** A meeting that was not recorded live gets its real date and time (A1). */
   readonly dateChanged = output<string>();
+  /** Opens a note of the export folder as a meeting (P9), re-emitted from the welcome panel. */
+  readonly openNoteRequested = output<void>();
   /** An imported transcript is shown in place of the audio one (P7). */
   readonly importedShown = input(false);
   readonly retranscribeRequested = output<void>();

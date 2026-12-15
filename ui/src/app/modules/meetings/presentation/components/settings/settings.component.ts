@@ -80,6 +80,8 @@ export class SettingsComponent {
   readonly storageRestartRequired = input(false);
   /** Markdown export folder (`ExportFolderFacade.folder()` via the shell): `undefined` while loading, `null` while exporting is off. */
   readonly exportFolder = input<string | null | undefined>(undefined);
+  /** Dedicated adoption folder: `undefined` while loading, `null` (default) adopts nothing. */
+  readonly adoptFolder = input<string | null | undefined>(undefined);
   /** True while the export folder is loading or being saved; disables Choose/Turn off. */
   readonly exportBusy = input(false);
   /** Inline export folder error; `null` hides it. */
@@ -113,6 +115,15 @@ export class SettingsComponent {
   readonly exportFolderBrowseRequested = output<void>();
   /** Turn off clicked for the export folder; the shell clears it, never this component. */
   readonly exportFolderClearRequested = output<void>();
+  /** Choose… clicked for the adoption folder; the shell opens the directory dialog, never this component. */
+  readonly adoptFolderBrowseRequested = output<void>();
+  /** Turn off clicked for the adoption folder; the shell clears it, never this component. */
+  readonly adoptFolderClearRequested = output<void>();
+
+  protected readonly adoptFolderLabel = computed(() => {
+    const folder = this.adoptFolder();
+    return folder === undefined ? this.i18n.t('common.loading') : (folder ?? this.i18n.t('settings.export.adoptOff'));
+  });
 
   protected readonly exportFolderLabel = computed(() => {
     const folder = this.exportFolder();
