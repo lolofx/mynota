@@ -100,7 +100,10 @@
       "off": "Off — choose a folder to export meetings automatically",
       "note": "Each meeting is written there as one Markdown file (title, date, speakers, then timestamped lines) as soon as its transcript is ready, and refreshed when speakers or summaries change.",
       "choose": "Choose…",
-      "turnOff": "Turn off"
+      "turnOff": "Turn off",
+      "adoptFolder": "Adoption folder",
+      "adoptOff": "None — notes without a Mynota id are never adopted",
+      "adoptNote": "Notes without a Mynota id are turned into meetings only in this folder (it must be inside the export folder). Nothing is adopted elsewhere, and nothing at all while no folder is chosen."
     },
     "tabs": {
       "general": "General",

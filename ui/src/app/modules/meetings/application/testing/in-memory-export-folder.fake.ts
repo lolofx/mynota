@@ -20,7 +20,25 @@ export class InMemoryExportFolderFake extends ExportFolderPort {
     if (this.failSetWith !== null) {
       throw new Error(this.failSetWith);
     }
+    if (folder !== this.folder) {
+      this.adoptFolder = null;
+    }
     this.folder = folder;
+  }
+
+  private adoptFolder: string | null = null;
+  /** When set, `setAdoptFolder` rejects with this message. */
+  failAdoptWith: string | null = null;
+
+  override async getAdoptFolder(): Promise<string | null> {
+    return this.adoptFolder;
+  }
+
+  override async setAdoptFolder(folder: string | null): Promise<void> {
+    if (this.failAdoptWith !== null) {
+      throw new Error(this.failAdoptWith);
+    }
+    this.adoptFolder = folder;
   }
 
   override async exportMeeting(meetingId: string): Promise<string> {

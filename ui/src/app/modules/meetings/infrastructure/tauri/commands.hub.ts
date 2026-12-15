@@ -5,6 +5,8 @@ import type { NoArgs } from './commands';
 
 /** Signatures of the meeting-hub commands (ADR 0022), split out of `commands.ts` to keep it under the `max-lines` cap. */
 export interface HubCommandSignatures {
+  /** Sets the dedicated folder (inside the export folder) whose notes without `mynota_id` are adopted; `null` adopts nothing. */
+  readonly set_adopt_folder: { args: { readonly folder: string | null }; result: void };
   /** Language of the fixed prompt labels: `fr` (default) or `en`. */
   readonly get_label_language: { args: NoArgs; result: string };
   readonly set_label_language: { args: { readonly code: string }; result: void };

@@ -21,6 +21,7 @@ export class ExportFolderFacade {
   private readonly port = inject(ExportFolderPort);
 
   private readonly folderState = signal<string | null | undefined>(undefined);
+  private readonly adoptState = signal<string | null | undefined>(undefined);
   private readonly errorState = signal<string | null>(null);
   private readonly workingState = signal(false);
   private readonly linkState = signal<ExportLink | null>(null);
@@ -30,6 +31,8 @@ export class ExportFolderFacade {
 
   /** `undefined` until loaded, `null` while exporting is off, else the absolute folder. */
   readonly folder = this.folderState.asReadonly();
+  /** Dedicated folder whose untagged notes are adopted: `undefined` until loaded, `null` (default) adopts nothing. */
+  readonly adoptFolder = this.adoptState.asReadonly();
   /** Message of the last failed load or write; `null` once the next one starts. */
   readonly error = this.errorState.asReadonly();
   /** True while a load or write is in flight. */
@@ -177,6 +180,21 @@ export class ExportFolderFacade {
   load(): Promise<void> {
     return this.run(async () => {
       this.folderState.set(await this.port.get());
+      this.adoptState.set(await this.port.getAdoptFolder());
+    });
+  }
+
+  /**
+   * Sets the folder whose notes without `mynota_id` are adopted (inside the
+   * export folder), or `null` to adopt nothing. A new folder is read at once.
+   */
+  async chooseAdoptFolder(folder: string | null): Promise<void> {
+    await this.run(async () => {
+      await this.port.setAdoptFolder(folder);
+      this.adoptState.set(await this.port.getAdoptFolder());
+      if (folder !== null) {
+        await this.port.rescan();
+      }
     });
   }
 
@@ -186,6 +204,7 @@ export class ExportFolderFacade {
       await this.port.set(folder);
       // Read back: the backend stores the trimmed, validated form.
       this.folderState.set(await this.port.get());
+      this.adoptState.set(await this.port.getAdoptFolder());
     });
     if (folder !== null && this.errorState() === null) {
       this.initialDoneState.set(await this.safeInitialDone());

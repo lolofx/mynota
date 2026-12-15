@@ -65,45 +65,7 @@ pub async fn open_note(app: AppHandle, path: String) -> Result<MeetingDto, AppEr
             if let Err(err) = tree_sync::sync(state.folders.as_ref(), store, Some(folder)) {
                 eprintln!("myna-app: syncing the folders before opening a note failed: {err}");
             }
-            let stem = file
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default();
-            let title = resolve_new_title(
-                &note_adopt::title_of(&text, stem),
-                OffsetDateTime::now_utc(),
-            );
-            let location = classement::location_of(&relative);
-            let folder_id = state
-                .folders
-                .list()
-                .ok()
-                .and_then(|all| tree_sync::folder_at(&all, &location));
-            let meeting = store
-                .create(&title)?
-                .with_location(location.category, location.series)
-                .with_folder(folder_id)
-                .with_export_path(Some(relative.clone()));
-            store.save(&meeting)?;
-            let id = meeting.id;
-            let adopted =
-                crate::commands::export::render_contract(store, id).and_then(|(_, fresh)| {
-                    note_adopt::adopt(&text, &fresh, &id.to_string()).map_err(|err| match err {
-                        NoteError::AlreadyOwned(_) => failure("NOTE_OWNED_BY_UNKNOWN"),
-                    })
-                });
-            let written = adopted.and_then(|adopted| {
-                match export_link::write_if_unchanged(file, &text, &adopted) {
-                    Ok(true) => Ok(()),
-                    Ok(false) => Err(failure("NOTE_CHANGED")),
-                    Err(err) => Err(AppError::Io(err)),
-                }
-            });
-            if let Err(err) = written {
-                let _ = store.delete(id);
-                return Err(err);
-            }
-            Ok(id)
+            adopt_note_locked(store, state.folders.as_ref(), file, &relative, &text)
         })?;
         // The file now holds its id: the usual export reads it back (title,
         // tags, zones) and keeps every word of the note.
@@ -117,4 +79,52 @@ pub async fn open_note(app: AppHandle, path: String) -> Result<MeetingDto, AppEr
     })
     .await
     .unwrap_or_else(|_| Err(failure("open_note worker thread panicked")))
+}
+
+/// Turns the note `text` of `file` (a Markdown file without `mynota_id`,
+/// `relative` to the export folder) into a meeting without audio: the file
+/// gains the id and the blocks it lacks, its text stays. The export lock is
+/// held by the caller, and the folders of the export tree already exist.
+pub(crate) fn adopt_note_locked(
+    store: &dyn MeetingStore,
+    folders: &dyn FolderStore,
+    file: &Path,
+    relative: &str,
+    text: &str,
+) -> Result<MeetingId, AppError> {
+    let stem = file
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let title = resolve_new_title(&note_adopt::title_of(text, stem), OffsetDateTime::now_utc());
+    let location = classement::location_of(relative);
+    let folder_id = folders
+        .list()
+        .ok()
+        .and_then(|all| tree_sync::folder_at(&all, &location));
+    let meeting = store
+        .create(&title)?
+        .with_location(location.category, location.series)
+        .with_folder(folder_id)
+        .with_export_path(Some(relative.to_string()));
+    store.save(&meeting)?;
+    let id = meeting.id;
+    let adopted = crate::commands::export::render_contract(store, id).and_then(|(_, fresh)| {
+        note_adopt::adopt(text, &fresh, &id.to_string()).map_err(|err| match err {
+            NoteError::AlreadyOwned(_) => failure("NOTE_OWNED_BY_UNKNOWN"),
+        })
+    });
+    let written =
+        adopted.and_then(
+            |adopted| match export_link::write_if_unchanged(file, text, &adopted) {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(failure("NOTE_CHANGED")),
+                Err(err) => Err(AppError::Io(err)),
+            },
+        );
+    if let Err(err) = written {
+        let _ = store.delete(id);
+        return Err(err);
+    }
+    Ok(id)
 }

@@ -57,6 +57,14 @@ describe('createExportSyncControls (P3)', () => {
     runInInjectionContext(TestBed.inject(Injector), () => createExportSyncControls(facade));
   });
 
+  it('reads the export folder into the app once the folder is known (A11)', async () => {
+    TestBed.tick();
+    await settle();
+
+    expect(fake.linkCalls).toContain('rescan');
+    expect(fake.linkCalls.filter((call) => call === 'rescan').length).toBe(1);
+  });
+
   it('reads the file when a meeting is opened, and reloads nothing when it did not change', async () => {
     selected.set({ id: 'm1' });
     TestBed.tick();
