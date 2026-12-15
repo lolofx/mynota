@@ -41,9 +41,8 @@ pub struct DocInput {
     pub date: String,
     /// `hh:mm:ss`, absent without audio.
     pub duration: Option<String>,
-    /// Folders of the export tree the file sits in (calculated).
+    /// First folder of the export tree the file sits in (calculated).
     pub category: Option<String>,
-    pub series: Option<String>,
     /// Free tags, already normalized.
     pub tags: Vec<String>,
     pub language: Option<String>,
@@ -172,13 +171,13 @@ fn front_matter(doc: &DocInput) -> String {
     if let Some(category) = &doc.category {
         out.push_str(&format!("category: {}\n", yaml_scalar(category)));
     }
-    if let Some(series) = &doc.series {
-        out.push_str(&format!("series: {}\n", yaml_scalar(series)));
-    }
     front_list(&mut out, "tags", &doc.tags);
-    if let Some(language) = &doc.language {
-        out.push_str(&format!("language: {language}\n"));
-    }
+    // Always there, so two exports of two meetings have the same keys (A9):
+    // `auto` is "no language chosen".
+    out.push_str(&format!(
+        "language: {}\n",
+        doc.language.as_deref().unwrap_or("auto")
+    ));
     front_list(&mut out, "speakers", &doc.speakers);
     front_list(&mut out, "sources", &doc.sources);
     out.push_str(&format!("status: {}\n", doc.status));
@@ -280,16 +279,24 @@ mod tests {
     fn the_location_and_the_tags_come_after_the_duration() {
         let text = render(&DocInput {
             category: Some("Equipe".into()),
-            series: Some("Point hebdo".into()),
             tags: vec!["equipe".into(), "client-x".into()],
             ..sample()
         });
         assert!(
             text.contains(
-                "duration: 00:52:10\ncategory: Equipe\nseries: Point hebdo\ntags:\n  - equipe\n  - client-x\nlanguage: fr\n"
+                "duration: 00:52:10\ncategory: Equipe\ntags:\n  - equipe\n  - client-x\nlanguage: fr\n"
             ),
             "{text}"
         );
+    }
+
+    #[test]
+    fn the_language_key_is_always_written_auto_when_none_was_chosen() {
+        let text = render(&DocInput {
+            language: None,
+            ..sample()
+        });
+        assert!(text.contains("\nlanguage: auto\n"), "{text}");
     }
 
     #[test]
@@ -301,9 +308,7 @@ mod tests {
         );
         assert!(text.contains("speakers:\n  - Moi\n  - Alice Martin\nsources:\n  - audio\n"));
         assert!(text.contains("status: summarized\nmynota_id: 0b8f\nmynota_format: 2\n---\n"));
-        assert!(
-            !text.contains("category:") && !text.contains("series:") && !text.contains("tags:")
-        );
+        assert!(!text.contains("category:") && !text.contains("tags:"));
     }
 
     #[test]

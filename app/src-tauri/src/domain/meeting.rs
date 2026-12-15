@@ -132,14 +132,13 @@ pub struct Meeting {
     /// loading.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
-    /// Category and series of the meeting: the names of the folders of the
-    /// export tree it sits in (`crate::classement`). Kept from the path of the
-    /// exported file; before the first export, where the file will go.
+    /// Category of the meeting: the name of the first folder of the export
+    /// tree it sits in (`crate::classement`), the only level of classification.
+    /// Kept from the path of the exported file; before the first export, where
+    /// the file will go.
     /// `#[serde(default)]` keeps older files loading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub series: Option<String>,
     /// Zones whose content was last written in the exported file, not in the
     /// app (`block:transcript:audio`, `block:summary:<model>`). Replacing one
     /// (re-transcribe, regenerate) asks for confirmation first; the entry is
@@ -194,7 +193,6 @@ impl Meeting {
             expected_speakers: None,
             tags: Vec::new(),
             category: None,
-            series: None,
             file_edited: BTreeSet::new(),
         }
     }
@@ -219,11 +217,10 @@ impl Meeting {
         }
     }
 
-    /// Returns a copy of this meeting with its category and series replaced.
-    pub fn with_location(&self, category: Option<String>, series: Option<String>) -> Self {
+    /// Returns a copy of this meeting with its category replaced.
+    pub fn with_location(&self, category: Option<String>) -> Self {
         Self {
             category,
-            series,
             ..self.clone()
         }
     }

@@ -50,24 +50,28 @@ fn a_directory_of_the_kb_becomes_a_folder_and_a_moved_file_changes_folder() {
     fs::create_dir_all(root.join("Client/Suivi")).unwrap();
     ts::sync(&f, &m, Some(root)).unwrap();
     let all = f.list().unwrap();
-    assert_eq!(all.len(), 3, "{all:?}");
+    // One level: the sub-directory of Client is not a folder.
+    assert_eq!(all.len(), 2, "{all:?}");
     let got = m.get(mt.id).unwrap();
     assert_eq!(got.category.as_deref(), Some("Equipe"));
     assert_eq!(
         got.folder_id,
-        ts::folder_at(&all, &Location::new(Some("Equipe"), None))
+        ts::folder_at(&all, &Location::new(Some("Equipe")))
     );
-    // KB moves the file into a series
-    fs::create_dir_all(root.join("Client/Suivi")).unwrap();
+    // The KB moves the file into a sub-directory of another category: it
+    // belongs to that category.
     fs::rename(root.join("Equipe/a.md"), root.join("Client/Suivi/a.md")).unwrap();
     m.save(&got.with_export_path(Some("Client/Suivi/a.md".into())))
         .unwrap();
     ts::sync(&f, &m, Some(root)).unwrap();
     let got = m.get(mt.id).unwrap();
-    assert_eq!(
-        (got.category.as_deref(), got.series.as_deref()),
-        (Some("Client"), Some("Suivi"))
-    );
+    assert_eq!(got.category.as_deref(), Some("Client"));
+    // The KB moves it to the root: no category any more.
+    fs::rename(root.join("Client/Suivi/a.md"), root.join("a.md")).unwrap();
+    m.save(&got.with_export_path(Some("a.md".into()))).unwrap();
+    ts::sync(&f, &m, Some(root)).unwrap();
+    let got = m.get(mt.id).unwrap();
+    assert_eq!((got.category.clone(), got.folder_id), (None, None));
     // empty Equipe dir still on disk -> kept
     assert!(f.list().unwrap().iter().any(|x| x.name == "Equipe"));
 }
@@ -81,39 +85,50 @@ fn create_rename_delete_act_on_the_disk() {
     let cat = ts::create_folder(&f, Some(root), "Equipe: RH", None).unwrap();
     assert_eq!(cat.name, "Equipe RH");
     assert!(root.join("Equipe RH").is_dir());
-    let series = ts::create_folder(&f, Some(root), "Point", Some(cat.id)).unwrap();
-    assert!(root.join("Equipe RH/Point").is_dir());
-    assert!(ts::create_folder(&f, Some(root), "point", Some(cat.id)).is_err());
-    assert!(ts::create_folder(&f, Some(root), "x", Some(series.id)).is_err());
+    // No second level, no duplicate name.
+    assert!(ts::create_folder(&f, Some(root), "Point", Some(cat.id)).is_err());
+    assert!(!root.join("Equipe RH/Point").exists());
+    assert!(ts::create_folder(&f, Some(root), "equipe rh", None).is_err());
     let mt = exported(&m, root, "a.md");
-    let moved = ts::set_meeting_folder(&f, &m, Some(root), mt.id, Some(series.id)).unwrap();
-    assert_eq!(moved.export_path.as_deref(), Some("Equipe RH/Point/a.md"));
-    assert!(root.join("Equipe RH/Point/a.md").is_file() && !root.join("a.md").exists());
-    assert_eq!(moved.folder_id, Some(series.id));
+    let moved = ts::set_meeting_folder(&f, &m, Some(root), mt.id, Some(cat.id)).unwrap();
+    assert_eq!(moved.export_path.as_deref(), Some("Equipe RH/a.md"));
+    assert!(root.join("Equipe RH/a.md").is_file() && !root.join("a.md").exists());
+    assert_eq!(moved.folder_id, Some(cat.id));
     // rename the category: dir and link follow
     ts::rename_folder(&f, &m, Some(root), cat.id, "Equipe").unwrap();
-    assert!(root.join("Equipe/Point/a.md").is_file());
+    assert!(root.join("Equipe/a.md").is_file());
     let got = m.get(mt.id).unwrap();
-    assert_eq!(got.export_path.as_deref(), Some("Equipe/Point/a.md"));
-    assert_eq!(
-        (got.category.as_deref(), got.series.as_deref()),
-        (Some("Equipe"), Some("Point"))
-    );
-    // rename the series
-    ts::rename_folder(&f, &m, Some(root), series.id, "Hebdo").unwrap();
-    assert_eq!(
-        m.get(mt.id).unwrap().export_path.as_deref(),
-        Some("Equipe/Hebdo/a.md")
-    );
+    assert_eq!(got.export_path.as_deref(), Some("Equipe/a.md"));
+    assert_eq!(got.category.as_deref(), Some("Equipe"));
     // delete refused while non-empty
-    assert!(ts::delete_folder(&f, &m, Some(root), series.id).is_err());
     assert!(ts::delete_folder(&f, &m, Some(root), cat.id).is_err());
     // back to root then delete
-    ts::set_meeting_folder(&f, &m, Some(root), mt.id, None).unwrap();
+    let back = ts::set_meeting_folder(&f, &m, Some(root), mt.id, None).unwrap();
     assert!(root.join("a.md").is_file());
-    ts::delete_folder(&f, &m, Some(root), series.id).unwrap();
+    assert_eq!(back.category, None);
     ts::delete_folder(&f, &m, Some(root), cat.id).unwrap();
     assert!(!root.join("Equipe").exists());
+}
+
+#[test]
+fn an_old_series_folder_is_folded_into_its_category() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    let st = Stores::new();
+    let (f, m) = (st.folders(), st.meetings());
+    let cat = f.create("Equipe").unwrap();
+    let series = f.create_in("Point", Some(cat.id)).unwrap();
+    let mt = exported(&m, root, "Equipe/Point/a.md");
+    m.save(&m.get(mt.id).unwrap().with_folder(Some(series.id)))
+        .unwrap();
+    ts::sync(&f, &m, Some(root)).unwrap();
+    let got = m.get(mt.id).unwrap();
+    assert_eq!(got.category.as_deref(), Some("Equipe"));
+    assert_eq!(got.folder_id, Some(cat.id));
+    // The file is not moved, the series entry is gone.
+    assert!(root.join("Equipe/Point/a.md").is_file());
+    let names: Vec<_> = f.list().unwrap().into_iter().map(|x| x.name).collect();
+    assert_eq!(names, vec!["Equipe"]);
 }
 
 #[test]

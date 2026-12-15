@@ -1,8 +1,9 @@
 //! Classification of meetings by the export folder tree (P4, ADR 0025).
 //!
-//! Level 1 of the tree is the category, level 2 the series:
-//! `<root>/<category>/<series>/<file>.md`. A meeting of a category alone sits
-//! at `<root>/<category>/<file>.md`, an unclassified one at `<root>/<file>.md`.
+//! One level of classification: the first folder under the export folder is
+//! the category, `<root>/<category>/<file>.md`. A file at the root is
+//! unclassified and has no `category` key. Nothing deeper counts: a file in a
+//! sub-folder belongs to the category of its first folder.
 //!
 //! Pure: names, locations and tags. The file-system and store work is in
 //! [`crate::tree_sync`].
@@ -56,25 +57,20 @@ pub fn sanitize_segment(raw: &str) -> Option<String> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Location {
     pub category: Option<String>,
-    pub series: Option<String>,
 }
 
 impl Location {
-    /// A location from names; a series without a category is dropped.
-    pub fn new(category: Option<&str>, series: Option<&str>) -> Self {
-        let category = category.and_then(sanitize_segment);
-        let series = category.as_ref().and(series).and_then(sanitize_segment);
-        Self { category, series }
+    /// A location from a category name.
+    pub fn new(category: Option<&str>) -> Self {
+        Self {
+            category: category.and_then(sanitize_segment),
+        }
     }
 
     /// The folder holding the file, relative to the export folder, `/`
     /// separated; empty at the root.
     pub fn dir(&self) -> String {
-        match (&self.category, &self.series) {
-            (Some(c), Some(s)) => format!("{c}/{s}"),
-            (Some(c), None) => c.clone(),
-            _ => String::new(),
-        }
+        self.category.clone().unwrap_or_default()
     }
 
     /// `dir/file_name`, or the bare name at the root.
@@ -89,19 +85,14 @@ impl Location {
 }
 
 /// The location of an exported file from its path relative to the export
-/// folder (`/` separated). Anything deeper than category/series/file counts
-/// as inside its series (the first two levels decide).
+/// folder (`/` separated). Anything deeper than category/file counts as
+/// inside its category (the first level decides).
 pub fn location_of(relative: &str) -> Location {
     let parts: Vec<&str> = relative.split('/').filter(|p| !p.is_empty()).collect();
     match parts.len() {
         0 | 1 => Location::default(),
-        2 => Location {
-            category: Some(parts[0].to_string()),
-            series: None,
-        },
         _ => Location {
             category: Some(parts[0].to_string()),
-            series: Some(parts[1].to_string()),
         },
     }
 }
@@ -178,18 +169,10 @@ pub fn normalize_tags(raw: &[String]) -> Vec<String> {
     out
 }
 
-/// Categories with their series, from the folders of `root`, sorted by name.
-/// Hidden entries are skipped; only two levels are read.
-pub fn scan_tree(root: &Path) -> Vec<(String, Vec<String>)> {
-    let mut categories: Vec<(String, Vec<String>)> = dirs_of(root)
-        .into_iter()
-        .map(|name| {
-            let series = dirs_of(&root.join(&name));
-            (name, series)
-        })
-        .collect();
-    categories.sort_by_key(|(name, _)| name.to_lowercase());
-    categories
+/// Categories, from the folders of `root`, sorted by name. Hidden entries are
+/// skipped; only one level is read.
+pub fn scan_tree(root: &Path) -> Vec<String> {
+    dirs_of(root)
 }
 
 fn dirs_of(dir: &Path) -> Vec<String> {
@@ -241,39 +224,30 @@ mod tests {
 
     #[test]
     fn a_location_builds_its_folder() {
-        let l = Location::new(Some("Equipe"), Some("Point hebdo"));
-        assert_eq!(l.dir(), "Equipe/Point hebdo");
-        assert_eq!(l.file("a.md"), "Equipe/Point hebdo/a.md");
-        assert_eq!(
-            Location::new(Some("Equipe"), None).file("a.md"),
-            "Equipe/a.md"
-        );
-        assert_eq!(Location::new(None, None).file("a.md"), "a.md");
+        let l = Location::new(Some("Equipe"));
+        assert_eq!(l.dir(), "Equipe");
+        assert_eq!(l.file("a.md"), "Equipe/a.md");
+        assert_eq!(Location::new(None).file("a.md"), "a.md");
     }
 
     #[test]
-    fn a_series_needs_a_category() {
-        assert_eq!(Location::new(None, Some("Point")), Location::default());
-        assert_eq!(
-            Location::new(Some("CON"), Some("Point")),
-            Location::default()
-        );
+    fn an_unusable_category_is_no_category() {
+        assert_eq!(Location::new(Some("CON")), Location::default());
+        assert_eq!(Location::new(Some("  ")), Location::default());
     }
 
     #[test]
     fn the_location_comes_from_the_path() {
         assert_eq!(location_of("a.md"), Location::default());
-        assert_eq!(
-            location_of("Equipe/a.md"),
-            Location::new(Some("Equipe"), None)
-        );
+        assert_eq!(location_of("Equipe/a.md"), Location::new(Some("Equipe")));
+        // One level only: deeper folders still belong to the first one.
         assert_eq!(
             location_of("Equipe/Point/a.md"),
-            Location::new(Some("Equipe"), Some("Point"))
+            Location::new(Some("Equipe"))
         );
         assert_eq!(
             location_of("Equipe/Point/archive/a.md"),
-            Location::new(Some("Equipe"), Some("Point"))
+            Location::new(Some("Equipe"))
         );
     }
 
@@ -314,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tree_lists_two_levels_without_hidden_folders() {
+    fn the_tree_lists_one_level_without_hidden_folders() {
         let dir = std::env::temp_dir().join(format!("classement-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("Equipe/Point/deep")).unwrap();
@@ -323,10 +297,7 @@ mod tests {
         fs::write(dir.join("x.md"), "").unwrap();
         assert_eq!(
             scan_tree(&dir),
-            vec![
-                ("Client".to_string(), vec![]),
-                ("Equipe".to_string(), vec!["Point".to_string()]),
-            ]
+            vec!["Client".to_string(), "Equipe".to_string()]
         );
         let _ = fs::remove_dir_all(&dir);
     }

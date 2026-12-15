@@ -192,7 +192,7 @@ fn rebuild(
     let mut meeting = Meeting::new(stem);
     meeting.id = id;
     let meeting = meeting
-        .with_location(location.category, location.series)
+        .with_location(location.category)
         .with_folder(folder_id)
         .with_export_path(Some(relative.to_string()));
     store.save(&meeting)?;

@@ -71,7 +71,7 @@ async fn blocking<T: Send + 'static>(
         .unwrap_or_else(|_| Err(AppError::Store(format!("{name} worker thread panicked"))))
 }
 
-/// Lists the folders (categories, then their series) after bringing them in
+/// Lists the folders (categories) after bringing them in
 /// step with the export folder tree: a directory the knowledge base created
 /// shows up, a file it moved changes its meeting's folder, and the old flat
 /// folders become categories (P4).
@@ -101,7 +101,7 @@ pub async fn list_folders(app: AppHandle) -> Result<Vec<FolderDto>, AppError> {
     .await
 }
 
-/// Creates a category, or a series of the category `parent_id`; its directory
+/// Creates a category (a `parent_id` is refused); its directory
 /// is created in the export folder.
 #[tauri::command]
 pub async fn create_folder(
@@ -144,7 +144,7 @@ pub async fn rename_folder(
     .await
 }
 
-/// Deletes the folder `folder_id` when it is empty (no meeting, no series, an
+/// Deletes the folder `folder_id` when it is empty (no meeting, an
 /// empty directory).
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, folder_id: String) -> Result<(), AppError> {
@@ -163,8 +163,8 @@ pub async fn delete_folder(app: AppHandle, folder_id: String) -> Result<(), AppE
 }
 
 /// Files the meeting `id` under `folder_id` (`None`: the root of the export
-/// folder): its file moves there and is rewritten with its new `category` and
-/// `series`.
+/// folder): its file moves there and is rewritten with its new `category`
+/// key.
 pub(crate) fn file_meeting(
     state: &AppState,
     id: MeetingId,

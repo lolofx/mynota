@@ -18,11 +18,10 @@ title: Weekly team meeting
 date: 2026-12-11T14:00:00        # local time, no time zone
 duration: 00:52:10               # computed by Mynota, absent without audio
 category: Team                   # computed from the folder, absent at the root
-series: Weekly                   # computed from the folder, absent for a one-off
 tags:
   - team
   - client-x
-language: fr                     # absent when not chosen
+language: fr                     # `auto` when no language was chosen
 speakers:                        # computed from the transcript lines
   - Me
   - Alice Martin
@@ -39,7 +38,7 @@ Lists use the block style (the one of Obsidian's Properties). A key can hold a s
 | Keys | Owner |
 |---|---|
 | `title`, `date`, `tags`, `language`, `status` | the KB may change them; Mynota reads them |
-| `duration`, `speakers`, `sources`, `category`, `series` | computed by Mynota: a change is ignored and recomputed (`category` and `series` from the file's folder) |
+| `duration`, `speakers`, `sources`, `category` | computed by Mynota: a change is ignored and recomputed (`category` from the file's folder) |
 | `mynota_id`, `mynota_format` | never modify |
 | any other key | belongs to the KB, kept as is |
 
@@ -84,13 +83,13 @@ The first four summary blocks and `notes` are always written, empty when there i
 
 ## File name and place
 
-- one-off meeting: `<root>/<category>/YYYY-MM-DD_hh-mm_<title>.md`
-- meeting of a series: `<root>/<category>/<series>/YYYY-MM-DD_hh-mm_<title>.md`
+- classified meeting: `<root>/<category>/YYYY-MM-DD_hh-mm_<title>.md`
+- unclassified meeting: `<root>/YYYY-MM-DD_hh-mm_<title>.md` (no `category` key)
 - unclassified: `<root>/YYYY-MM-DD_hh-mm_<title>.md`
 
-`<root>` is the export folder. The name never changes after creation. To reclassify, move the file: Mynota follows it by `mynota_id` and recomputes `category` and `series`.
+`<root>` is the export folder. The name never changes after creation. To reclassify, move the file: Mynota follows it by `mynota_id` and recomputes `category`.
 
-Folders: the first two levels under `<root>` are the classification, nothing deeper counts. Creating, renaming or deleting (when empty) a folder in Mynota does it on the disk; a folder created by the KB appears in Mynota at its next listing (start, return of focus). Moving a meeting in Mynota moves its file (a name already taken gets `-2`, `-3`...) and rewrites `category` and `series`. Editing `category` or `series` alone in the front matter moves nothing: it is recomputed. A folder name loses the characters Windows forbids (`< > : " / \ | ? *`), is cut at 60 characters, and a path over 240 characters is refused.
+Folders: one level of classification. The first folder under `<root>` is the `category`; nothing deeper counts (a file in `<root>/Team/Weekly/` has `category: Team`). There is no second key and no sub-folder in Mynota: a sub-folder created by the KB stays on the disk and is not shown as a folder. Creating, renaming or deleting (when empty) a folder in Mynota does it on the disk; a folder created by the KB appears in Mynota at its next listing (start, return of focus). Moving a meeting in Mynota moves its file (a name already taken gets `-2`, `-3`...) and rewrites `category`. Editing `category` alone in the front matter moves nothing: it is recomputed from the folder. A `series` key written by an older version is no longer known to Mynota: it is left as it is, like any key of yours. A folder name loses the characters Windows forbids (`< > : " / \ | ? *`), is cut at 60 characters, and a path over 240 characters is refused.
 
 Tags: free, written the way Obsidian does (lowercase, dashes for spaces, no `#`, letters/digits/`_`/`-`/`/`, at least one letter). Edit them in Mynota (chips, with the tags already in use proposed) or in the file (`tags:` as a block list or `[a, b]`): both are read, the file's notation is kept when the tags are the same, and a change in the file is never overwritten.
 
@@ -120,4 +119,4 @@ A transcript made by another tool (Teams: `.vtt`, or text copied from its Transc
 
 ## Opening a note (P9)
 
-"Open a note…" (home screen) takes a `.md` file of the export folder that has no `mynota_id` and makes it a meeting without audio. Nothing is moved or rewritten: the front matter keeps its keys, the body stays where it is, outside the blocks (like any text of yours). The file only gains `mynota_id`, `mynota_format: 2` and the blocks it lacks, appended after the body (at their rank when some blocks already exist). The title is the front matter `title`, else the first `# ` heading, else the file name. `category` and `series` come from where the file sits (first two folders). A file that already has a `mynota_id` of a known meeting just opens that meeting. There is no automatic detection of notes: the action is explicit. The file is written only if it did not change since it was read.
+"Open a note…" (home screen) takes a `.md` file of the export folder that has no `mynota_id` and makes it a meeting without audio. Nothing is moved or rewritten: the front matter keeps its keys, the body stays where it is, outside the blocks (like any text of yours). The file only gains `mynota_id`, `mynota_format: 2` and the blocks it lacks, appended after the body (at their rank when some blocks already exist). The title is the front matter `title`, else the first `# ` heading, else the file name. `category` comes from where the file sits (first folder). A file that already has a `mynota_id` of a known meeting just opens that meeting. There is no automatic detection of notes: the action is explicit. The file is written only if it did not change since it was read.

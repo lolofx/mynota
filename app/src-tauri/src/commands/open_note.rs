@@ -104,7 +104,7 @@ pub(crate) fn adopt_note_locked(
         .and_then(|all| tree_sync::folder_at(&all, &location));
     let meeting = store
         .create(&title)?
-        .with_location(location.category, location.series)
+        .with_location(location.category)
         .with_folder(folder_id)
         .with_export_path(Some(relative.to_string()));
     store.save(&meeting)?;
