@@ -32,7 +32,7 @@ impl SyncReport {
 }
 
 /// `YYYY-MM-DDThh:mm:ss` on the user's clock, as an instant.
-fn parse_local(value: &str) -> Option<OffsetDateTime> {
+pub(crate) fn parse_local(value: &str) -> Option<OffsetDateTime> {
     let format =
         time::format_description::parse("[year]-[month]-[day]T[hour]:[minute]:[second]").ok()?;
     let naive = PrimitiveDateTime::parse(value, &format).ok()?;

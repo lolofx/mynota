@@ -18,6 +18,7 @@ pub mod events;
 pub mod export_debounce;
 pub mod export_link;
 pub mod export_zones;
+pub mod folder_import;
 pub mod ingest;
 pub mod initial_export;
 pub mod md_format;
@@ -164,6 +165,7 @@ pub fn run() {
             commands::meetings::get_meeting_audio_chunks,
             commands::meetings::rename_meeting,
             commands::meetings::set_meeting_archived,
+            commands::meetings::set_meeting_date,
             commands::meetings::edit_transcript_segment,
             commands::meetings::delete_transcript_segment,
             commands::meetings::merge_transcript_segment_up,
@@ -211,6 +213,7 @@ pub fn run() {
             commands::export::export_meeting,
             commands::export::get_export_prefs,
             commands::export::set_export_folder,
+            commands::export::set_adopt_folder,
             commands::export::export_meeting_to_folder,
             commands::export::get_export_link,
             commands::export::relink_export,

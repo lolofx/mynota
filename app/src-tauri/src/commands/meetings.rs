@@ -84,13 +84,21 @@ pub async fn get_meeting(app: AppHandle, id: String) -> Result<MeetingDto, AppEr
 pub async fn delete_meeting(app: AppHandle, id: String) -> Result<(), AppError> {
     let meeting_id = parse_meeting_id(&id)?;
     let store = app.state::<AppState>().store.clone();
-    tauri::async_runtime::spawn_blocking(move || store.delete(meeting_id))
-        .await
-        .unwrap_or_else(|_| {
-            Err(AppError::Store(
-                "delete_meeting worker thread panicked".to_string(),
-            ))
-        })
+    tauri::async_runtime::spawn_blocking(move || {
+        store.delete(meeting_id)?;
+        // The exported file stays in the folder: remember the deletion so the
+        // folder import does not rebuild the meeting from it.
+        if let Ok(root) = crate::paths::data_root() {
+            crate::folder_import::mark_deleted(&root, meeting_id);
+        }
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|_| {
+        Err(AppError::Store(
+            "delete_meeting worker thread panicked".to_string(),
+        ))
+    })
 }
 
 /// Returns a meeting's transcript, or `None` if it hasn't been transcribed
@@ -308,6 +316,8 @@ fn rename_meeting_blocking(
         Some(new_title) => {
             let updated = meeting.with_title(new_title);
             store.save(&updated)?;
+            // The file follows the title (A3).
+            crate::commands::notes::export_if_ready(store, id);
             updated
         }
         None => meeting,
@@ -319,6 +329,69 @@ fn rename_meeting_blocking(
         has_audio,
         has_system_track,
     ))
+}
+
+/// Sets the date and time of a meeting (A1): a meeting that was not recorded
+/// live (an imported Teams transcript, a note) gets the hour it really took
+/// place. `local` is `YYYY-MM-DDThh:mm[:ss]` on the user's clock. A title that
+/// is still the default one follows; the exported file follows too (`date`,
+/// name).
+#[tauri::command]
+pub async fn set_meeting_date(
+    app: AppHandle,
+    meeting_id: String,
+    local: String,
+) -> Result<MeetingDto, AppError> {
+    let id = parse_meeting_id(&meeting_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let active = lock_session(&state)?
+            .as_ref()
+            .map(|session| session.meeting_id);
+        guard_not_recording(active, id)?;
+        let store = state.store.as_ref();
+        let meeting = store.get(id)?;
+        let updated = with_local_date(&meeting, &local)?;
+        if updated.created_at != meeting.created_at {
+            store.save(&updated)?;
+            crate::commands::notes::export_if_ready(store, id);
+        }
+        Ok(MeetingDto::from_meeting(
+            store.get(id)?,
+            ingest::has_audio(&store.audio_path(id)),
+            ingest::has_audio(&store.system_track_path(id)),
+        ))
+    })
+    .await
+    .unwrap_or_else(|_| {
+        Err(AppError::Store(
+            "set_meeting_date worker thread panicked".to_string(),
+        ))
+    })
+}
+
+/// `meeting` with its date set to `local` (`YYYY-MM-DDThh:mm[:ss]`, user's
+/// clock); a default title follows the new date.
+pub(crate) fn with_local_date(
+    meeting: &crate::domain::Meeting,
+    local: &str,
+) -> Result<crate::domain::Meeting, AppError> {
+    let stamp = if local.len() == 16 {
+        format!("{local}:00")
+    } else {
+        local.to_string()
+    };
+    let at = crate::md_import::parse_local(&stamp)
+        .ok_or_else(|| AppError::Store(format!("DATE_INVALID: {local}")))?;
+    let local_old = crate::commands::export::to_local(meeting.created_at);
+    let follows = meeting.title == default_title(local_old)
+        || meeting.title == default_title(meeting.created_at);
+    let dated = meeting.with_file_header(None, Some(at), None, None);
+    Ok(if follows {
+        dated.with_title(default_title(crate::commands::export::to_local(at)))
+    } else {
+        dated
+    })
 }
 
 /// Archives or unarchives a meeting.
@@ -966,6 +1039,8 @@ fn parse_meeting_id(id: &str) -> Result<MeetingId, AppError> {
 /// Used by [`resolve_new_title`] as the fallback when the caller-supplied
 /// title is empty or whitespace-only, so a new meeting never renders as a
 /// bare timestamp (`— 27 Aug, 17:57`) in the UI heading and sidebar.
+/// The fields shown are those of `created_at` as given: callers pass the
+/// local time (A2), so the title, the file name and `date` tell one hour.
 pub fn default_title(created_at: OffsetDateTime) -> String {
     format!(
         "Meeting {} {} {:02}:{:02}",

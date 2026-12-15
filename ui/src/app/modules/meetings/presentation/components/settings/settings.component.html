@@ -224,6 +224,23 @@
         </button>
       }
     </div>
+    @if (exportFolder() !== null && exportFolder() !== undefined) {
+      <p class="storage-path">
+        <span class="storage-path-label">{{ 'settings.export.adoptFolder' | transloco }}</span>
+        <span class="storage-path-value adopt-folder-value">{{ adoptFolderLabel() }}</span>
+      </p>
+      <p class="storage-note">{{ 'settings.export.adoptNote' | transloco }}</p>
+      <div class="storage-actions">
+        <button type="button" class="change-adopt-folder" [disabled]="exportBusy()" (click)="adoptFolderBrowseRequested.emit()">
+          {{ 'settings.export.choose' | transloco }}
+        </button>
+        @if (adoptFolder() !== null && adoptFolder() !== undefined) {
+          <button type="button" class="clear-adopt-folder" [disabled]="exportBusy()" (click)="adoptFolderClearRequested.emit()">
+            {{ 'settings.export.turnOff' | transloco }}
+          </button>
+        }
+      </div>
+    }
     @if (exportError() !== null) {
       <p class="storage-error export-folder-error" role="alert">{{ exportError() }}</p>
     }

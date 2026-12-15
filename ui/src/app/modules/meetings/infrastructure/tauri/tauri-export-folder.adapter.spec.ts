@@ -104,4 +104,28 @@ describe('TauriExportFolderAdapter file sync and first export (P3)', () => {
     expect(await adapter.initialExportProgress()).toEqual(progress);
     expect(received).toEqual(['start_initial_export', 'initial_export_progress']);
   });
+
+  it('getAdoptFolder reads adoptFolder from get_export_prefs, null when absent', async () => {
+    installTauriInternalsStub(() => ({ folder: '/notes', adoptFolder: '/notes/Inbox' }));
+    expect(await adapter.getAdoptFolder()).toBe('/notes/Inbox');
+
+    installTauriInternalsStub(() => ({ folder: '/notes' }));
+    expect(await adapter.getAdoptFolder()).toBeNull();
+  });
+
+  it('setAdoptFolder invokes set_adopt_folder, null adopts nothing', async () => {
+    const received: unknown[] = [];
+    installTauriInternalsStub((cmd, args) => {
+      received.push([cmd, args]);
+      return undefined;
+    });
+
+    await adapter.setAdoptFolder('/notes/Inbox');
+    await adapter.setAdoptFolder(null);
+
+    expect(received).toEqual([
+      ['set_adopt_folder', { folder: '/notes/Inbox' }],
+      ['set_adopt_folder', { folder: null }],
+    ]);
+  });
 });

@@ -118,6 +118,7 @@ import { MeetingTagsPort } from './core/ports/meeting-tags.port';
 import { NoteOpenPort } from './core/ports/note-open.port';
 import { TauriNoteOpenAdapter } from './infrastructure/tauri/tauri-note-open.adapter';
 import { NoteOpenFacade } from './application/facades/note-open.facade';
+import { MeetingDateFacade } from './application/facades/meeting-date.facade';
 import { TranscriptImportPort } from './core/ports/transcript-import.port';
 import { TauriTranscriptImportAdapter } from './infrastructure/tauri/tauri-transcript-import.adapter';
 import { TranscriptImportFacade } from './application/facades/transcript-import.facade';
@@ -226,6 +227,7 @@ export function provideMeetings(): EnvironmentProviders {
     NewMeetingFacade,
     TranscriptImportFacade,
     NoteOpenFacade,
+    MeetingDateFacade,
     ExternalSummariesFacade,
     SummaryResumeFacade,
     CombinedReportFacade,

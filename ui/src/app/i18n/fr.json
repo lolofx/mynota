@@ -100,7 +100,10 @@
       "off": "Désactivé — choisissez un dossier pour exporter les réunions automatiquement",
       "note": "Chaque réunion y est écrite dans un fichier Markdown (titre, date, intervenants, puis lignes horodatées) dès que sa transcription est prête, et mise à jour quand les intervenants ou les résumés changent.",
       "choose": "Choisir…",
-      "turnOff": "Désactiver"
+      "turnOff": "Désactiver",
+      "adoptFolder": "Dossier d’adoption",
+      "adoptOff": "Aucun — les notes sans identifiant Mynota ne sont jamais adoptées",
+      "adoptNote": "Les notes sans identifiant Mynota ne deviennent des réunions que dans ce dossier (à l’intérieur du dossier d’export). Rien n’est adopté ailleurs, ni du tout tant qu’aucun dossier n’est choisi."
     },
     "tabs": {
       "general": "Général",
@@ -304,6 +307,7 @@
     "transcript": "Transcription",
     "transcriptLower": "transcription",
     "title": "Titre de la réunion",
+    "editDate": "Modifier la date et l’heure de la réunion",
     "selectionDisabled": "La sélection est désactivée pendant un enregistrement",
     "confirmCancelImport": "Annuler cet import ? L’audio et la transcription partiellement importés seront supprimés.",
     "confirmDelete": "Supprimer ?",

@@ -47,6 +47,12 @@ export interface SettingsControls {
   readonly exportBusy: Signal<boolean>;
   /** Inline export folder failure (relative path, unusable folder); `null` hides it. */
   readonly exportError: Signal<string | null>;
+  /** Dedicated adoption folder: `undefined` until loaded, `null` (default) adopts nothing. */
+  readonly adoptFolder: Signal<string | null | undefined>;
+  /** Choose… of the adoption folder — opens `FileDialogPort.selectDirectory`; a cancel changes nothing. */
+  readonly onBrowseAdoptFolder: () => void;
+  /** Turn off of the adoption folder — adopts nothing again. */
+  readonly onClearAdoptFolder: () => void;
   /** Choose… — opens `FileDialogPort.selectDirectory`, then saves the folder; a cancel changes nothing. */
   readonly onBrowseExportFolder: () => void;
   /** Turn off — clears the export folder. */
@@ -79,6 +85,7 @@ export function createSettingsControls(
   // Optional for the same reason: specs that predate the export folder.
   const exportFolderFacade = inject(ExportFolderFacade, { optional: true });
   const exportFolder = computed(() => exportFolderFacade?.folder());
+  const adoptFolder = computed(() => exportFolderFacade?.adoptFolder());
   const exportBusy = computed(() => exportFolderFacade?.working() ?? false);
   const exportError = computed(() => exportFolderFacade?.error() ?? null);
   const storageSignals = facade as Partial<
@@ -180,6 +187,23 @@ export function createSettingsControls(
       })();
     },
     exportFolder,
+    adoptFolder,
+    onBrowseAdoptFolder: () => {
+      if (fileDialog === null || exportFolderFacade === null || exportFolderFacade.working()) {
+        return;
+      }
+      void (async () => {
+        const directory = await fileDialog.selectDirectory();
+        if (directory !== null) {
+          await exportFolderFacade.chooseAdoptFolder(directory);
+        }
+      })();
+    },
+    onClearAdoptFolder: () => {
+      if (exportFolderFacade !== null && !exportFolderFacade.working()) {
+        void exportFolderFacade.chooseAdoptFolder(null);
+      }
+    },
     exportBusy,
     exportError,
     onBrowseExportFolder: () => {

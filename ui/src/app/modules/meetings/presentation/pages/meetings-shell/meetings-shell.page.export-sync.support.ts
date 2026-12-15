@@ -41,6 +41,18 @@ export function createExportSyncControls(facade: MeetingsFacade): void {
     untracked(() => void sync(id));
   });
 
+  // A11: once the folder is known, read it into the app (moved files, notes
+  // written elsewhere, another PC's meetings), then show what came in.
+  let folderRead = false;
+  effect(() => {
+    const folder = exportFolder?.folder();
+    if (!folder || folderRead || exportFolder === null) {
+      return;
+    }
+    folderRead = true;
+    untracked(() => void exportFolder.rescan(null).then(() => selection.refreshTree?.()));
+  });
+
   const onReturn = (): void => {
     void selection.refreshTree?.();
     void sync(untracked(selectedId));

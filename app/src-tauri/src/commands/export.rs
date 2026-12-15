@@ -21,6 +21,7 @@ use crate::md_sync::speaker_display_name;
 use crate::paths;
 use crate::state::AppState;
 use crate::store::MeetingStore;
+use crate::transcript_import::is_unresolved_speaker;
 
 /// Export output format requested by the UI.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +67,9 @@ pub struct ExportPrefsDto {
     pub folder: Option<String>,
     /// Every meeting was exported once into this folder.
     pub initial_export_done: bool,
+    /// Dedicated folder (inside the export folder) whose notes without
+    /// `mynota_id` are adopted; `None` adopts nothing.
+    pub adopt_folder: Option<String>,
 }
 
 /// Reads the export folder setting.
@@ -76,6 +80,7 @@ pub fn get_export_prefs() -> Result<ExportPrefsDto, AppError> {
     Ok(ExportPrefsDto {
         folder: prefs.folder,
         initial_export_done: prefs.initial_done,
+        adopt_folder: prefs.adopt_folder,
     })
 }
 
@@ -91,13 +96,46 @@ pub fn set_export_folder(folder: Option<String>) -> Result<(), AppError> {
     let before = auto_export::load(&root);
     // A new folder starts empty: the initial export is due again.
     let initial_done = before.folder == folder && before.initial_done;
+    // The adoption folder lives inside the export folder: a new one resets it.
+    let adopt_folder = if before.folder == folder {
+        before.adopt_folder
+    } else {
+        None
+    };
     auto_export::save(
         &root,
         &auto_export::ExportPrefs {
             folder,
             initial_done,
+            adopt_folder,
         },
     )
+}
+
+/// Sets the folder whose notes without `mynota_id` are adopted as meetings, or
+/// turns adoption off with `None` or a blank value (the default). The folder
+/// must exist and sit strictly inside the export folder.
+#[tauri::command]
+pub fn set_adopt_folder(folder: Option<String>) -> Result<(), AppError> {
+    let root = paths::data_root().map_err(|err| AppError::Path(err.to_string()))?;
+    let mut prefs = auto_export::load(&root);
+    prefs.adopt_folder = match folder.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(raw) => {
+            let export = prefs
+                .folder
+                .clone()
+                .ok_or_else(|| AppError::Path("choose the export folder first".to_string()))?;
+            crate::export_link::adoption_scope(Path::new(&export), Some(raw)).ok_or_else(|| {
+                AppError::Path(
+                    "the adoption folder must be an existing folder inside the export folder"
+                        .to_string(),
+                )
+            })?;
+            Some(raw.to_string())
+        }
+    };
+    auto_export::save(&root, &prefs)
 }
 
 /// Exports one meeting into the configured folder right now and returns the
@@ -302,12 +340,32 @@ pub async fn unlink_export(app: AppHandle, meeting_id: String) -> Result<(), App
         })
 }
 
-/// Scans the export folder for moved files and relinks their meetings;
-/// returns how many meetings were relinked. Also runs once at start.
+/// Reads the export folder (A11): relinks moved files, rebuilds the meetings
+/// of unknown ids, adopts the notes without id of the adoption folder (none by
+/// default), and follows the tree for the
+/// sidebar; returns how many meetings that touched. Also runs once at start.
 #[tauri::command]
 pub async fn rescan_export_folder(app: AppHandle) -> Result<usize, AppError> {
-    on_export_worker(&app, "rescan_export_folder", |store, folder| {
-        auto_export::relink_by_scan(store, folder)
+    let state = app.state::<AppState>();
+    let folders = state.folders.clone();
+    on_export_worker(&app, "rescan_export_folder", move |store, folder| {
+        let root = paths::data_root().ok();
+        let deleted = root
+            .as_deref()
+            .map(crate::folder_import::deleted_ids)
+            .unwrap_or_default();
+        let adopt_folder = root
+            .as_deref()
+            .and_then(|r| auto_export::load(r).adopt_folder);
+        let scope = crate::export_link::adoption_scope(folder, adopt_folder.as_deref());
+        crate::folder_import::import_folder(
+            store,
+            folders.as_ref(),
+            folder,
+            &deleted,
+            scope.as_deref(),
+        )
+        .map(|report| report.total())
     })
     .await
 }
@@ -482,22 +540,31 @@ fn render_markdown(
         });
     }
 
+    // Imported transcripts: names as people, `@1` placeholders (a speaker the
+    // export could not name) stay in the lines but are not listed (A5).
     for name in imported
         .iter()
-        .flat_map(|t| t.lines.iter().filter_map(|l| l.speaker.as_ref()))
+        .flat_map(|t| t.lines.iter().filter_map(|l| l.speaker.as_deref()))
     {
-        if !speakers.contains(name) {
-            speakers.push(name.clone());
+        if !is_unresolved_speaker(name) && !speakers.iter().any(|s| s == name) {
+            speakers.push(name.to_string());
         }
     }
 
+    // An imported transcript has no audio: its length is its last time stamp (A6).
+    let imported_end = imported
+        .iter()
+        .flat_map(|t| t.lines.iter().map(|l| l.start_sec))
+        .max()
+        .map_or(0.0, |sec| sec as f32);
     let duration_sec = if meeting.duration_sec > 0.0 {
         meeting.duration_sec
     } else {
-        meeting
+        let audio = meeting
             .transcript
             .as_ref()
-            .map_or(0.0, |transcript| transcript.duration().as_secs_f32())
+            .map_or(0.0, |transcript| transcript.duration().as_secs_f32());
+        audio.max(imported_end)
     };
     let has_audio = meeting.transcript.is_some();
 
@@ -518,7 +585,8 @@ fn render_markdown(
         // An archived meeting says so; its file stays in the vault.
         status: if meeting.archived {
             "archived"
-        } else if summaries.is_empty() && external.is_empty() {
+        } else if !has_summary_text(summaries, external) {
+            // Empty summary blocks do not make a summarized meeting (A7).
             "to-summarize"
         } else {
             "summarized"
@@ -554,6 +622,12 @@ fn render_markdown(
             })
             .collect(),
     })
+}
+
+/// Whether any summary (generated or pasted) holds text.
+fn has_summary_text(summaries: &[Summary], external: &[ExternalSummary]) -> bool {
+    summaries.iter().any(|s| !s.markdown.trim().is_empty())
+        || external.iter().any(|e| !e.markdown.trim().is_empty())
 }
 
 pub(crate) use crate::md_format::clock;
@@ -656,6 +730,54 @@ mod tests {
 
         assert!(render_markdown(&plain, &[], &[], &[], "").contains("\nlanguage: auto\n"));
         assert!(render_markdown(&tagged, &[], &[], &[], "").contains("\nlanguage: en\n"));
+    }
+
+    fn teams_import() -> Vec<ImportedTranscript> {
+        let line = |start_sec: u32, speaker: &str, text: &str| crate::domain::ImportedLine {
+            start_sec,
+            speaker: Some(speaker.to_string()),
+            text: text.to_string(),
+        };
+        vec![ImportedTranscript {
+            source: "teams".into(),
+            lines: vec![
+                line(3, "André", "Café &#233;"),
+                line(61, "@1", "Oui."),
+                line(3606, "André", "Fin."),
+            ],
+        }]
+    }
+
+    #[test]
+    fn an_imported_transcript_has_decoded_text_listed_people_and_a_duration() {
+        let md = render_markdown(&Meeting::new("Teams"), &[], &[], &teams_import(), "");
+
+        // Entities are decoded once, at import: the export writes text as stored.
+        assert!(md.contains("Café &#233;"), "{md}");
+        assert!(md.contains("speakers:\n  - André\n"), "{md}");
+        assert!(!md.contains("  - @1"), "{md}");
+        assert!(md.contains("\nduration: 01:00:06\n"), "{md}");
+    }
+
+    #[test]
+    fn empty_summaries_do_not_make_a_summarized_meeting() {
+        let empty = Summary {
+            template: "key-points".into(),
+            markdown: "  \n".into(),
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
+            language: "fr".into(),
+        };
+        let full = Summary {
+            markdown: "Points".into(),
+            ..empty.clone()
+        };
+        let meeting = Meeting::new("T");
+
+        assert!(render_markdown(&meeting, &[empty.clone()], &[], &[], "")
+            .contains("status: to-summarize"));
+        assert!(
+            render_markdown(&meeting, &[empty, full], &[], &[], "").contains("status: summarized")
+        );
     }
 
     // --- validate_export_destination: at-rest confinement (security
