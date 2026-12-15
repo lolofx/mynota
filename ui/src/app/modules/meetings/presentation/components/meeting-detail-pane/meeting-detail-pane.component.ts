@@ -25,6 +25,7 @@ import {
   formatTemplateLabel,
 } from '../../utils/format-display.util';
 import { AudioPlayerComponent } from '../audio-player/audio-player.component';
+import { EditableDateComponent } from '../editable-date/editable-date.component';
 import { EditableTitleComponent } from '../editable-title/editable-title.component';
 import { ErrorStateComponent } from '../error-state/error-state.component';
 import { LiveTranscriptComponent } from '../live-transcript/live-transcript.component';
@@ -89,6 +90,7 @@ const EXPORT_FORMATS: readonly MeetingExportFormat[] = ['markdown', 'txt', 'json
   imports: [
     AudioPlayerComponent,
     EditableTitleComponent,
+    EditableDateComponent,
     ErrorStateComponent,
     LiveTranscriptComponent,
     NgTemplateOutlet,
@@ -203,6 +205,8 @@ export class MeetingDetailPaneComponent {
   readonly recordAudioRequested = output<void>();
   /** Adds a transcript from another tool to the open meeting (P7). */
   readonly importTranscriptRequested = output<void>();
+  /** A meeting that was not recorded live gets its real date and time (A1). */
+  readonly dateChanged = output<string>();
   /** Opens a note of the export folder as a meeting (P9), re-emitted from the welcome panel. */
   readonly openNoteRequested = output<void>();
   /** An imported transcript is shown in place of the audio one (P7). */

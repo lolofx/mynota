@@ -52,6 +52,16 @@ export class InMemoryMeetingRepositoryFake extends MeetingRepositoryPort {
     return updated;
   }
 
+  override async setDate(id: MeetingId, local: string): Promise<Meeting> {
+    const found = this.meetings.find((meeting) => meeting.id === id);
+    if (!found) {
+      throw new MeetingsError('NOT_FOUND', `Meeting ${id} was not found.`);
+    }
+    const updated: Meeting = { ...found, createdAt: new Date(local) };
+    this.meetings = this.meetings.map((meeting) => (meeting.id === id ? updated : meeting));
+    return updated;
+  }
+
   override async setFolder(id: MeetingId, folderId: FolderId | null): Promise<Meeting> {
     const found = this.meetings.find((meeting) => meeting.id === id);
     if (!found) {

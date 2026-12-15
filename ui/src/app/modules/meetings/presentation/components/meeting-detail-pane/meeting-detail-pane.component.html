@@ -23,6 +23,11 @@
     <h1>
       <app-editable-title [title]="displayTitle()" (titleChanged)="renameRequested.emit($event)" />
       &mdash; {{ headingDate() }}
+      @if (meeting(); as current) {
+        @if (!current.hasAudio && !isLive()) {
+          <app-editable-date [value]="current.createdAt" (dateChanged)="dateChanged.emit($event)" />
+        }
+      }
     </h1>
     <p class="meta">{{ metaLine() }}</p>
     @if (importProgressLabel(); as label) {

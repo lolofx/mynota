@@ -307,6 +307,7 @@
     "transcript": "Transcription",
     "transcriptLower": "transcription",
     "title": "Titre de la réunion",
+    "editDate": "Modifier la date et l’heure de la réunion",
     "selectionDisabled": "La sélection est désactivée pendant un enregistrement",
     "confirmCancelImport": "Annuler cet import ? L’audio et la transcription partiellement importés seront supprimés.",
     "confirmDelete": "Supprimer ?",

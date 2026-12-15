@@ -202,6 +202,13 @@ fn export_locked(
         &markdown,
         &meeting.export_base,
     )?;
+    // A file Mynota named follows the title and the date (A3).
+    let mut outcome = outcome;
+    match export_link::follow_name(folder, &outcome.relative, &file_name(&meeting)) {
+        Ok(Some(renamed)) => outcome.relative = renamed,
+        Ok(None) => {}
+        Err(err) => eprintln!("myna-app: renaming the export after the title failed: {err}"),
+    }
     let moved = meeting.export_path.as_deref() != Some(outcome.relative.as_str());
     let located = classement::location_of(&outcome.relative);
     let relocated = located.category != meeting.category || located.series != meeting.series;

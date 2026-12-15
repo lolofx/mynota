@@ -860,6 +860,68 @@ pub fn write_export(
     ))
 }
 
+/// Whether `stem` starts like a name Mynota gave: `YYYY-MM-DD_hh-mm_`.
+fn is_generated_stem(stem: &str) -> bool {
+    let b = stem.as_bytes();
+    b.len() > 17
+        && b[..17].iter().enumerate().all(|(i, c)| match i {
+            4 | 7 | 13 => *c == b'-',
+            10 | 16 => *c == b'_',
+            _ => c.is_ascii_digit(),
+        })
+}
+
+/// Renames the file at `relative` to `wanted` (a bare file name), in the same
+/// folder, when Mynota named it itself (`YYYY-MM-DD_hh-mm_title.md`): a
+/// renamed meeting or a corrected date then shows in the name too. A file the
+/// user or the knowledge base named differently is left alone, and a name
+/// already taken gets a number. Returns the new relative path, `None` when
+/// nothing moved.
+pub fn follow_name(
+    folder: &Path,
+    relative: &str,
+    wanted: &str,
+) -> Result<Option<String>, LinkError> {
+    let current = resolve(folder, relative)?;
+    let Some(current_name) = current.file_name().and_then(|n| n.to_str()) else {
+        return Ok(None);
+    };
+    let stem = current_name
+        .rsplit_once('.')
+        .map_or(current_name, |(s, _)| s);
+    if current_name == wanted || !is_generated_stem(stem) || wanted.contains(['/', '\\']) {
+        return Ok(None);
+    }
+    let (want_stem, ext) = match wanted.rsplit_once('.') {
+        Some((stem, ext)) => (stem.to_string(), format!(".{ext}")),
+        None => (wanted.to_string(), String::new()),
+    };
+    let dir = current.parent().unwrap_or(folder);
+    for n in 1..100 {
+        let name = if n == 1 {
+            wanted.to_string()
+        } else {
+            format!("{want_stem}-{n}{ext}")
+        };
+        if name == current_name {
+            return Ok(None);
+        }
+        let target = dir.join(&name);
+        if target.exists() {
+            continue;
+        }
+        fs::rename(&current, &target)?;
+        let parent = Path::new(relative)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty());
+        return Ok(Some(match parent {
+            Some(p) => format!("{}/{name}", p.to_string_lossy().replace('\\', "/")),
+            None => name,
+        }));
+    }
+    Ok(None)
+}
+
 /// Checks that `file` can be adopted by meeting `id` and returns its path
 /// relative to `folder`: a Markdown file inside the folder, with the marker
 /// pairs, not owned by another meeting.
@@ -1204,6 +1266,74 @@ mod tests {
         let other = export(dir.path(), None, "2", "d.md", &doc("2", "T", "z", "")).expect("other");
         assert_eq!(other, "d-3.md");
         assert!(read(&dir.path().join("d-2.md")).contains("mynota_id: 1"));
+    }
+
+    #[test]
+    fn a_file_named_by_mynota_follows_the_title_and_the_date() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(dir.path().join("cat/serie")).expect("mkdir");
+        fs::write(
+            dir.path()
+                .join("cat/serie/2026-12-14_10-31_Meeting-14-Dec.md"),
+            "x",
+        )
+        .expect("seed");
+
+        let moved = follow_name(
+            dir.path(),
+            "cat/serie/2026-12-14_10-31_Meeting-14-Dec.md",
+            "2026-12-11_09-45_Meeting-11-Dec.md",
+        )
+        .expect("follow");
+
+        assert_eq!(
+            moved.as_deref(),
+            Some("cat/serie/2026-12-11_09-45_Meeting-11-Dec.md")
+        );
+        assert!(dir
+            .path()
+            .join("cat/serie/2026-12-11_09-45_Meeting-11-Dec.md")
+            .is_file());
+        assert!(!dir
+            .path()
+            .join("cat/serie/2026-12-14_10-31_Meeting-14-Dec.md")
+            .exists());
+    }
+
+    #[test]
+    fn a_file_named_by_someone_else_or_already_right_keeps_its_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join("compte-rendu.md"), "x").expect("seed");
+        fs::write(dir.path().join("2026-12-11_09-45_Same.md"), "y").expect("seed");
+
+        assert_eq!(
+            follow_name(dir.path(), "compte-rendu.md", "2026-12-11_09-45_Other.md").expect("a"),
+            None
+        );
+        assert_eq!(
+            follow_name(
+                dir.path(),
+                "2026-12-11_09-45_Same.md",
+                "2026-12-11_09-45_Same.md"
+            )
+            .expect("b"),
+            None
+        );
+        assert!(dir.path().join("compte-rendu.md").is_file());
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number_and_nothing_is_overwritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join("2026-12-14_10-31_A.md"), "mine").expect("seed");
+        fs::write(dir.path().join("2026-12-11_09-45_B.md"), "other").expect("seed");
+
+        let moved = follow_name(dir.path(), "2026-12-14_10-31_A.md", "2026-12-11_09-45_B.md")
+            .expect("follow");
+
+        assert_eq!(moved.as_deref(), Some("2026-12-11_09-45_B-2.md"));
+        assert_eq!(read(&dir.path().join("2026-12-11_09-45_B.md")), "other");
+        assert_eq!(read(&dir.path().join("2026-12-11_09-45_B-2.md")), "mine");
     }
 
     #[test]
