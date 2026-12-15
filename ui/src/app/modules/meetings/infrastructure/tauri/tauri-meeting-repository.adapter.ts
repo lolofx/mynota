@@ -36,6 +36,11 @@ export class TauriMeetingRepositoryAdapter extends MeetingRepositoryPort {
     return mapMeetingDtoToDomain(dto);
   }
 
+  override async setDate(id: MeetingId, local: string): Promise<Meeting> {
+    const dto = await invokeCommand('set_meeting_date', { meetingId: id, local });
+    return mapMeetingDtoToDomain(dto);
+  }
+
   override async setFolder(id: MeetingId, folderId: FolderId | null): Promise<Meeting> {
     const dto = await invokeCommand('set_meeting_folder', { meetingId: id, folderId });
     return mapMeetingDtoToDomain(dto);

@@ -15,6 +15,8 @@ export abstract class MeetingRepositoryPort {
   abstract delete(id: MeetingId): Promise<void>;
   abstract rename(id: MeetingId, title: string): Promise<Meeting>;
   abstract setArchived(id: MeetingId, archived: boolean): Promise<Meeting>;
+  /** Sets the date of a meeting (`YYYY-MM-DDThh:mm` on the user's clock), backed by `set_meeting_date`. */
+  abstract setDate(id: MeetingId, local: string): Promise<Meeting>;
   abstract setFolder(id: MeetingId, folderId: FolderId | null): Promise<Meeting>;
   /**
    * Single-write container + ordering placement, backed by

@@ -5,6 +5,8 @@ import type { NoArgs } from './commands';
 
 /** Signatures of the meeting-hub commands (ADR 0022), split out of `commands.ts` to keep it under the `max-lines` cap. */
 export interface HubCommandSignatures {
+  /** Sets the dedicated folder (inside the export folder) whose notes without `mynota_id` are adopted; `null` adopts nothing. */
+  readonly set_adopt_folder: { args: { readonly folder: string | null }; result: void };
   /** Language of the fixed prompt labels: `fr` (default) or `en`. */
   readonly get_label_language: { args: NoArgs; result: string };
   readonly set_label_language: { args: { readonly code: string }; result: void };
@@ -28,6 +30,11 @@ export interface HubCommandSignatures {
       readonly title?: string;
       readonly folderId?: string;
     };
+    result: MeetingDto;
+  };
+  /** Sets the date of a meeting, `YYYY-MM-DDThh:mm` on the user's clock (A1). */
+  readonly set_meeting_date: {
+    args: { readonly meetingId: string; readonly local: string };
     result: MeetingDto;
   };
   /** Adopts a Markdown note of the export folder as a meeting without audio (P9). */
